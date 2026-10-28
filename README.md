@@ -16,6 +16,14 @@ npm test
 npm run build
 ```
 
+## Desplegar en Netlify
+
+Importa este repositorio desde GitHub y selecciona la rama `main`. El archivo `netlify.toml` configura el comando `npm run build` y la carpeta publicada `dist`.
+
+En las variables de entorno de Netlify, agrega `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` con los valores de tu proyecto Supabase. Deben estar disponibles durante la compilación. Después ejecuta un nuevo deploy. No necesitas ejecutar `npm run dev` ni copiar `.env` en Netlify.
+
+Para una carga manual, ejecuta `npm run build` localmente y sube únicamente la carpeta `dist`.
+
 ## Backend y WhatsApp
 
 Las migraciones están en `supabase/migrations/` y las funciones en `supabase/functions/`. Las credenciales de Meta se guardan como secretos de Supabase, nunca en variables `VITE_` ni en el repositorio:
