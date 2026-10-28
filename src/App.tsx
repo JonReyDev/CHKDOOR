@@ -1,3 +1,4 @@
+import LiveClock from "@/components/LiveClock";
 import { useEffect, useState } from "react";
 import {
   LayoutDashboard, Users, Clock, FileText,
@@ -226,6 +227,7 @@ function App() {
           <div className="mb-5 hidden items-center justify-between gap-3 rounded-2xl border border-gray-100 bg-white px-4 py-3 shadow-sm lg:flex">
             <label className="flex items-center gap-3 text-sm font-medium text-gray-600"><Building2 className="h-4 w-4 text-teal-600" /><span>Empresas</span><select aria-label="Empresas" value={organizationId} onChange={(event) => { setOrganizationId(event.target.value); localStorage.setItem("chkdoor-selected-organization-v1", event.target.value); }} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900"><option value="all">Todas las empresas</option>{organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}</option>)}</select></label>
           </div>
+          <div className="mb-5 flex justify-end"><LiveClock timeZone={organizations.find((organization) => organization.id === organizationId)?.time_zone ?? "America/Mexico_City"} /></div>
           {currentView()}
         </main>
       </div>
