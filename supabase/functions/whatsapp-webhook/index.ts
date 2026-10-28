@@ -1,0 +1,247 @@
+import { withSupabase } from "npm:@supabase/server@1";
+import { normalizePhoneNumber } from "../../../src/lib/utils.ts";
+import { parseAttendanceCommand } from "../_shared/attendance-command.ts";
+
+interface MetaWebhookMessage {
+  id?: unknown;
+  from?: unknown;
+  timestamp?: unknown;
+  type?: unknown;
+  text?: { body?: unknown };
+  button?: { text?: unknown };
+  interactive?: { button_reply?: { title?: unknown }; list_reply?: { title?: unknown } };
+}
+
+interface MetaWebhookValue {
+  messages?: unknown;
+  statuses?: unknown;
+}
+
+interface MetaWebhookPayload {
+  entry?: Array<{ changes?: Array<{ value?: MetaWebhookValue }> }>;
+}
+
+function json(body: unknown, status = 200) {
+  return Response.json(body, { status });
+}
+
+function normalizePhone(raw: string) {
+  return normalizePhoneNumber(raw);
+}
+
+function phoneCandidates(raw: string) {
+  const normalized = normalizePhone(raw);
+  const candidates = [normalized];
+  // Employee profiles store Mexican numbers as +52 followed by 10 digits.
+  // Also accept legacy +52 1 numbers and local 10-digit entries.
+  if (/^52\d{10}$/.test(normalized)) {
+    candidates.push(`521${normalized.slice(2)}`, normalized.slice(2));
+  }
+  return [...new Set(candidates)];
+}
+
+function decodeHex(hex: string): Uint8Array | null {
+  if (!/^[0-9a-f]{64}$/i.test(hex)) return null;
+  const bytes = new Uint8Array(32);
+  for (let i = 0; i < bytes.length; i += 1) bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return bytes;
+}
+
+async function sendCheckConfirmation(to: string, employeeName: string, type: "in" | "out" | "break_start" | "break_end", timestamp: string, timeZone: string) {
+  const token = Deno.env.get("WHATSAPP_ACCESS_TOKEN");
+  const phoneNumberId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID");
+  if (!token || !phoneNumberId) {
+    console.error("whatsapp_confirmation_failed", JSON.stringify({ reason: "missing_credentials", hasToken: Boolean(token), hasPhoneNumberId: Boolean(phoneNumberId) }));
+    return { sent: false, error: "WhatsApp sending credentials are not configured." };
+  }
+
+  const label = { in: "entrada", out: "salida", break_start: "pausa", break_end: "reanudación" }[type];
+  const time = new Date(timestamp).toLocaleString("es-MX", {
+    timeZone, day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
+  });
+  const body = `✅ ${employeeName}, tu ${label} quedó registrada a las ${time}.`;
+  const graphVersion = Deno.env.get("WHATSAPP_GRAPH_API_VERSION") ?? "v25.0";
+
+  try {
+    const response = await fetch(`https://graph.facebook.com/${graphVersion}/${encodeURIComponent(phoneNumberId)}/messages`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to,
+        type: "text",
+        text: { preview_url: false, body },
+      }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const metaError = typeof payload === "object" && payload !== null && "error" in payload
+        ? (payload as { error?: { message?: string; code?: number; error_subcode?: number; type?: string; fbtrace_id?: string; error_data?: { details?: string } } }).error
+        : null;
+      const error = {
+        message: metaError?.message ?? `Meta rejected the confirmation (${response.status}).`,
+        code: metaError?.code,
+        subcode: metaError?.error_subcode,
+        type: metaError?.type,
+        traceId: metaError?.fbtrace_id,
+        details: metaError?.error_data?.details,
+      };
+      console.error("whatsapp_confirmation_rejected", JSON.stringify({ ...error, httpStatus: response.status }));
+      return { sent: false, error: error.message, code: error.code, subcode: error.subcode, details: error.details };
+    }
+    const messageId = typeof payload === "object" && payload !== null && "messages" in payload
+      ? (payload as { messages?: Array<{ id?: string }> }).messages?.[0]?.id
+      : undefined;
+    console.info("whatsapp_confirmation_accepted", JSON.stringify({ messageId, type }));
+    return { sent: true, messageId };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Confirmation send failed.";
+    console.error("whatsapp_confirmation_failed", JSON.stringify({ reason: message }));
+    return { sent: false, error: message };
+  }
+}
+
+async function isValidMetaSignature(body: Uint8Array, header: string | null) {
+  const appSecret = Deno.env.get("META_APP_SECRET");
+  if (!appSecret || !header?.startsWith("sha256=")) return false;
+  const signature = decodeHex(header.slice("sha256=".length));
+  if (!signature) return false;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(appSecret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  return crypto.subtle.verify("HMAC", key, signature, body);
+}
+
+export default {
+  fetch: withSupabase({ auth: "none" }, async (request, ctx) => {
+    if (request.method === "GET") {
+      const url = new URL(request.url);
+      const mode = url.searchParams.get("hub.mode");
+      const token = url.searchParams.get("hub.verify_token");
+      const challenge = url.searchParams.get("hub.challenge");
+      const verifyToken = Deno.env.get("WHATSAPP_VERIFY_TOKEN");
+      if (mode !== "subscribe" || !challenge) return json({ status: "ready" });
+      if (!verifyToken) return new Response("Webhook verification is not configured", { status: 503 });
+      return token === verifyToken ? new Response(challenge, { status: 200 }) : new Response("Forbidden", { status: 403 });
+    }
+
+    if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, POST, OPTIONS" } });
+
+    const appSecret = Deno.env.get("META_APP_SECRET");
+    if (!appSecret) return json({ error: "Meta webhook signature verification is not configured." }, 503);
+    const body = new Uint8Array(await request.arrayBuffer());
+    if (!await isValidMetaSignature(body, request.headers.get("x-hub-signature-256"))) {
+      return json({ error: "Invalid Meta webhook signature." }, 401);
+    }
+
+    let payload: MetaWebhookPayload;
+    try {
+      payload = JSON.parse(new TextDecoder().decode(body)) as MetaWebhookPayload;
+    } catch {
+      return json({ error: "Invalid JSON." }, 400);
+    }
+
+    const messages: MetaWebhookMessage[] = [];
+    let statusEvents = 0;
+    for (const entry of payload.entry ?? []) {
+      for (const change of entry.changes ?? []) {
+        const value = change.value;
+        if (Array.isArray(value?.messages)) messages.push(...value.messages as MetaWebhookMessage[]);
+        if (Array.isArray(value?.statuses)) {
+          statusEvents += value.statuses.length;
+          for (const status of value.statuses as Array<{ id?: unknown; status?: unknown; errors?: unknown }>) {
+            const state = typeof status.status === "string" ? status.status : "unknown";
+            if (typeof status.id === "string" && status.id) {
+              const { error } = await ctx.supabaseAdmin.from("whatsapp_outbound_messages").upsert({
+                message_id: status.id,
+                status: state,
+                errors: status.errors ?? null,
+                status_at: new Date().toISOString(),
+              }, { onConflict: "message_id" });
+              if (error) {
+                console.error("whatsapp_delivery_status_persist_failed", JSON.stringify({ messageId: status.id, status: state, error: error.message }));
+              }
+            }
+            if (state === "failed") {
+              console.error("whatsapp_confirmation_delivery_failed", JSON.stringify({ messageId: status.id, errors: status.errors }));
+            } else if (status.id) {
+              console.info("whatsapp_message_delivery_status", JSON.stringify({ messageId: status.id, status: state }));
+            }
+          }
+        }
+      }
+    }
+
+    const results: Array<{ phone: string; status: string; employee?: string; type?: "in" | "out" | "break_start" | "break_end"; entry_id?: string; reason?: string; error?: string; confirmation?: { sent: boolean; error?: string; code?: number } }> = [];
+    for (const message of messages) {
+      if (typeof message.from !== "string" || !message.from.trim()) continue;
+      const phone = normalizePhone(message.from);
+      const rawBody = message.text?.body ?? message.button?.text ?? message.interactive?.button_reply?.title ?? message.interactive?.list_reply?.title;
+      const text = typeof rawBody === "string" ? rawBody.trim() : "";
+      const { data: employee, error: employeeError } = await ctx.supabaseAdmin.from("employees")
+        .select("id,name,phone,organization_id,active").in("phone", phoneCandidates(message.from)).maybeSingle();
+
+      if (employeeError || !employee) {
+        results.push({ phone, status: "ignored", reason: "employee_not_found" });
+        continue;
+      }
+      if (!employee.active) {
+        results.push({ phone, status: "ignored", employee: employee.name, reason: "employee_inactive" });
+        continue;
+      }
+
+      const parsed = parseAttendanceCommand(text);
+      if (!parsed) {
+        results.push({ phone, status: "ignored", employee: employee.name, reason: "unknown_command" });
+        continue;
+      }
+      const { type } = parsed;
+
+      const messageSeconds = typeof message.timestamp === "string" ? Number(message.timestamp) : Number.NaN;
+      if (!Number.isFinite(messageSeconds) || typeof message.id !== "string" || !message.id) {
+        results.push({phone, status:"error", reason:"missing_provider_id_or_timestamp"});
+        continue;
+      }
+      const timestamp = new Date(messageSeconds * 1000).toISOString();
+      const { data: duplicate, error: duplicateError } = await ctx.supabaseAdmin.from("clock_entries").select("id").eq("provider_message_id", message.id).maybeSingle();
+      if (duplicateError) { results.push({phone,status:"error",error:duplicateError.message}); continue; }
+      if (duplicate) {
+        results.push({ phone, status: "duplicate", employee: employee.name, type, entry_id: duplicate.id });
+        continue;
+      }
+      const { data: entry, error: insertError } = await ctx.supabaseAdmin.from("clock_entries").insert({
+        organization_id: employee.organization_id,
+        employee_id: employee.id,
+        type,
+        source: "whatsapp",
+        raw_message: text,
+        provider_message_id: message.id,
+        break_paid: parsed.breakPaid,
+        timestamp,
+      }).select("id").single();
+
+      if (insertError?.code === "23505") { results.push({ phone, employee: employee.name, status: "duplicate", type }); continue; }
+      if (insertError || !entry) results.push({ phone, employee: employee.name, status: "error", error: insertError?.message ?? "entry_insert_failed" });
+      else {
+        const { data: organization } = await ctx.supabaseAdmin.from("organizations").select("time_zone")
+          .eq("id", employee.organization_id).maybeSingle();
+        const confirmation = await sendCheckConfirmation(
+          message.from,
+          employee.name,
+          type,
+          timestamp,
+          organization?.time_zone ?? "America/Mexico_City",
+        );
+        results.push({
+          phone,
+          employee: employee.name,
+          status: confirmation.sent ? "recorded" : "recorded_confirmation_failed",
+          type,
+          entry_id: entry.id,
+          confirmation,
+        });
+      }
+    }
+
+    return json({ status: "processed", messages: results, statusEvents }, results.some((r) => r.status === "error") ? 503 : 200);
+  }),
+};

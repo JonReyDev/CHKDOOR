@@ -1,0 +1,33 @@
+# CHKDOOR
+
+Aplicación de asistencia por WhatsApp con administración de empresas, empleados, horarios, incidencias y reportes. Frontend en React, TypeScript y Vite; base de datos y funciones en Supabase.
+
+## Desarrollo local
+
+1. Ejecuta `npm ci`.
+2. Copia `.env.example` a `.env` y configura la URL y la clave publicable de Supabase.
+3. Ejecuta `npm run dev`.
+
+## Comprobaciones
+
+```sh
+npm run typecheck
+npm test
+npm run build
+```
+
+## Backend y WhatsApp
+
+Las migraciones están en `supabase/migrations/` y las funciones en `supabase/functions/`. Las credenciales de Meta se guardan como secretos de Supabase, nunca en variables `VITE_` ni en el repositorio:
+
+- `WHATSAPP_ACCESS_TOKEN`
+- `WHATSAPP_PHONE_NUMBER_ID`
+- `WHATSAPP_VERIFY_TOKEN`
+- `META_APP_SECRET`
+- `WHATSAPP_GRAPH_API_VERSION`
+- `WHATSAPP_WELCOME_TEMPLATE` y `WHATSAPP_WELCOME_TEMPLATE_LANGUAGE`
+- `WHATSAPP_INCIDENT_TEMPLATE` y `WHATSAPP_TEMPLATE_LANGUAGE`
+
+Meta debe aprobar el nombre visible del remitente y las plantillas. La recepción requiere verificar el webhook y suscribir los eventos `messages` en la cuenta correspondiente.
+
+Las reglas de jornada se documentan en `docs/JORNADAS.md`. Subir el código a GitHub no copia los datos de Supabase ni despliega automáticamente la aplicación.
