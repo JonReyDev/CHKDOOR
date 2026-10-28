@@ -534,3 +534,22 @@ input, select, textarea {
   visibility: hidden;
 }
 .animated-modal[open] .animated-modal-panel { visibility: visible; }
+
+/* Circular brand signature: the ring rotates while the navigation arrow stays still. */
+.circular-badge { width: 144px; flex-shrink: 0; color: #CEEF06; }
+.circular-badge-link { position: relative; display: block; width: 144px; height: 144px; border-radius: 50%; }
+.circular-badge-ring { display: block; width: 100%; height: 100%; animation: circular-badge-spin 28s linear infinite; transform-origin: center; }
+.circular-badge-center { position: absolute; inset: 38px; display: grid; place-items: center; border: 1px solid rgb(206 239 6 / .35); border-radius: 50%; transition: background-color .2s, color .2s; }
+.circular-badge-link:hover .circular-badge-center { background: #CEEF06; color: #68192F; }
+.circular-badge:hover .circular-badge-ring,
+.circular-badge:focus-within .circular-badge-ring,
+.circular-badge[data-paused="true"] .circular-badge-ring { animation-play-state: paused; }
+.circular-badge-toggle { display: flex; align-items: center; justify-content: center; gap: 5px; margin: 4px auto 0; padding: 5px 10px; border-radius: 99px; font-size: 11px; color: #EBD1C7; }
+.circular-badge-toggle:hover { background: rgb(255 255 255 / .1); }
+.circular-badge :focus-visible { outline: 2px solid #CEEF06; outline-offset: 4px; }
+@keyframes circular-badge-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .circular-badge-ring { animation: none; }
+  .circular-badge-center { transition: none; }
+  .circular-badge-toggle { display: none; }
+}

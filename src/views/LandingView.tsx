@@ -1,3 +1,4 @@
+import CircularText from "@/components/CircularText";
 import { useEffect, useState } from "react";
 import {
   ArrowRight, BarChart3, Building2, Clock3,
@@ -70,7 +71,7 @@ export default function LandingView() {
               <p className="text-xs font-bold uppercase tracking-[.18em] text-[#EBD1C7] sm:text-sm">Control de asistencia por WhatsApp</p>
               <h1 className="landing-hero-title mt-7 text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">Tu equipo checa con un mensaje. Tú revisas la jornada sin hojas de cálculo.</h1>
               <div className="mt-7 flex flex-wrap items-center gap-5"><a href={loginHref} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#CEEF06] px-6 text-sm font-bold text-[#304007] transition hover:bg-[#ddf74e]">{signedIn ? "Ir al panel" : "Comenzar"}<ArrowRight size={18} /></a><a href="#como-funciona" className="text-sm font-semibold text-[#EBD1C7] underline-offset-4 hover:underline">Cómo funciona</a></div>
-              <p className="mt-10 text-sm leading-7 text-[#EBD1C7]/75">Jornadas · Turnos · Incidencias · Horas extras · Reportes para nómina</p>
+              <div className="mt-8 flex flex-wrap items-center gap-6"><CircularText /><p className="max-w-xs text-sm leading-7 text-[#EBD1C7]/75">Jornadas · Turnos · Incidencias · Horas extras · Reportes para nómina</p></div>
             </div>
             <div className="w-full">
               <p className="mb-4 text-center text-[10px] font-semibold uppercase tracking-widest text-[#EBD1C7]/70">Prueba la conversación</p>
