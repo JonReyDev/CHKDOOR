@@ -1,4 +1,3 @@
-import AnimatedModal from "@/components/AnimatedModal";
 import { useEffect, useState } from "react";
 import {
   LayoutDashboard, Users, Clock, FileText,
@@ -35,17 +34,14 @@ function App() {
   const [active, setActive] = useState<Tab>("dashboard");
   const [employeeFlow] = useState<EmployeeFlow>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [sessionUser, setSessionUser] = useState<{ id: string; email?: string; companyName?: string; fullName?: string } | null>(null);
+  const [sessionUser, setSessionUser] = useState<{ id: string; email?: string; companyName?: string; fullName?: string; requestedPlan?: string } | null>(null);
   const [showLogin, setShowLogin] = useState(() => ["/login", "/mi-jornada"].includes(window.location.pathname));
   const [authLoading, setAuthLoading] = useState(true);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [organizationsLoading, setOrganizationsLoading] = useState(false);
   const [organizationId, setOrganizationId] = useState("");
   const [showCreateOrganization, setShowCreateOrganization] = useState(false);
-  const [newOrganizationName, setNewOrganizationName] = useState("");
-  const [organizationError, setOrganizationError] = useState("");
   const [organizationLoadError, setOrganizationLoadError] = useState("");
-  const [creatingOrganization, setCreatingOrganization] = useState(false);
   const sessionUserId = sessionUser?.id;
 
   useEffect(() => {
@@ -64,11 +60,11 @@ function App() {
   useEffect(() => {
     if (!hasSupabaseClientConfig) { setAuthLoading(false); return; }
     void supabase.auth.getSession().then(({ data }) => {
-      setSessionUser(data.session?.user ? { id: data.session.user.id, email: data.session.user.email, fullName: data.session.user.user_metadata.full_name, companyName: typeof data.session.user.user_metadata.company_name === "string" ? data.session.user.user_metadata.company_name : "" } : null);
+      setSessionUser(data.session?.user ? { id: data.session.user.id, email: data.session.user.email, fullName: data.session.user.user_metadata.full_name, requestedPlan: data.session.user.user_metadata.requested_plan, companyName: typeof data.session.user.user_metadata.company_name === "string" ? data.session.user.user_metadata.company_name : "" } : null);
       setAuthLoading(false);
     });
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSessionUser(session?.user ? { id: session.user.id, email: session.user.email, fullName: session.user.user_metadata.full_name, companyName: typeof session.user.user_metadata.company_name === "string" ? session.user.user_metadata.company_name : "" } : null);
+      setSessionUser(session?.user ? { id: session.user.id, email: session.user.email, fullName: session.user.user_metadata.full_name, requestedPlan: session.user.user_metadata.requested_plan, companyName: typeof session.user.user_metadata.company_name === "string" ? session.user.user_metadata.company_name : "" } : null);
       if (!session) {
         setOrganizations([]);
         setOrganizationId("");
@@ -87,7 +83,6 @@ function App() {
     void supabase.from("organizations").select("id,name,time_zone").order("name").then(({ data, error }) => {
       if (cancelled) return;
       if (error) setOrganizationLoadError(error.message);
-      else setOrganizationError("");
       const rows = (data ?? []) as Organization[];
       setOrganizations(rows);
       const remembered = localStorage.getItem("chkdoor-selected-organization-v1");
@@ -103,45 +98,21 @@ function App() {
     await supabase.auth.signOut();
   }
 
-  async function createOrganization(event: React.FormEvent) {
-    event.preventDefault();
-    if (!sessionUser) return;
-    setCreatingOrganization(true);
-    setOrganizationError("");
-    const { data, error } = await supabase.from("organizations").insert({
-      name: newOrganizationName.trim(), created_by: sessionUser.id, time_zone: "America/Mexico_City",
-    }).select("id,name,time_zone").single();
-    if (error || !data) {
-      setOrganizationError(error?.message ?? "No se pudo crear la empresa.");
-      setCreatingOrganization(false);
-      return;
-    }
-    const { error: memberError } = await supabase.from("organization_members").insert({
-      organization_id: data.id, user_id: sessionUser.id, role: "owner",
-    });
-    if (memberError) {
-      setOrganizationError(`La empresa se creó, pero no se pudo registrar tu acceso: ${memberError.message}`);
-      setCreatingOrganization(false);
-      return;
-    }
-    const organization = data as Organization;
-    setOrganizations((current) => [...current, organization].sort((a, b) => a.name.localeCompare(b.name)));
-    setOrganizationId(organization.id);
-    localStorage.setItem("chkdoor-selected-organization-v1", organization.id);
-    setNewOrganizationName("");
-    setShowCreateOrganization(false);
-    setCreatingOrganization(false);
-  }
-
   if (authLoading || (sessionUser && organizationsLoading)) {
     return <div className="flex min-h-screen items-center justify-center bg-gray-50"><div className="h-10 w-10 animate-spin rounded-full border-b-2 border-teal-600" /></div>;
   }
   if (!sessionUser) return showLogin ? <AuthView worker={window.location.pathname === "/mi-jornada"} /> : <LandingView />;
   if (window.location.pathname === "/mi-jornada") return <WorkerJourneyView />;
   if (organizationLoadError) return <main className="flex min-h-screen items-center justify-center bg-gray-50 px-4"><section className="max-w-md rounded-2xl border border-red-100 bg-white p-6 shadow-sm"><h1 className="text-lg font-semibold text-gray-900">No se pudieron cargar tus empresas</h1><p className="mt-2 text-sm text-gray-600">{organizationLoadError}</p><button onClick={() => window.location.reload()} className="mt-4 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white">Volver a intentar</button><button onClick={signOut} className="ml-3 text-sm text-gray-500">Cerrar sesión</button></section></main>;
-  if (organizations.length === 0) return <OrganizationSetupView initialCompanyName={sessionUser.companyName} userId={sessionUser.id} onCreated={(organization) => {
-    setOrganizations([organization]); setOrganizationId(organization.id); localStorage.setItem("chkdoor-selected-organization-v1", organization.id);
-  }} onSignOut={signOut} />;
+  if (organizations.length === 0 || showCreateOrganization) return <OrganizationSetupView
+    initialCompanyName={organizations.length === 0 ? sessionUser.companyName : ""}
+    initialPlan={sessionUser.requestedPlan} contactEmail={sessionUser.email}
+    onCancel={organizations.length > 0 ? () => setShowCreateOrganization(false) : undefined}
+    onCreated={(organization) => {
+      setOrganizations((current) => [...current, organization].sort((a, b) => a.name.localeCompare(b.name)));
+      setOrganizationId(organization.id); localStorage.setItem("chkdoor-selected-organization-v1", organization.id);
+      setShowCreateOrganization(false); setActive("company");
+    }} onSignOut={signOut} />;
   if (!organizationId) return <div className="flex min-h-screen items-center justify-center text-sm text-gray-500">Selecciona una empresa para continuar.</div>;
 
   const companyView = (organizationId: string) => {
@@ -161,7 +132,7 @@ function App() {
     if (active === "attendance") return <RecordsView organizations={organizations} selectedCompany={organizationId} onCompanyChange={(id) => { setOrganizationId(id); localStorage.setItem("chkdoor-selected-organization-v1", id); }} />;
     const visible = organizationId === "all" ? organizations : organizations.filter((organization) => organization.id === organizationId);
     return <div className="space-y-8">
-      {active === "company" && <button type="button" onClick={() => { setOrganizationError(""); setShowCreateOrganization(true); }} className="inline-flex items-center gap-2 rounded-xl border border-teal-100 bg-white px-4 py-2.5 text-sm font-medium text-teal-700 hover:bg-teal-50"><Plus className="h-4 w-4" />Agregar empresa</button>}
+      {active === "company" && <button type="button" onClick={() => { setShowCreateOrganization(true); }} className="inline-flex items-center gap-2 rounded-xl border border-teal-100 bg-white px-4 py-2.5 text-sm font-medium text-teal-700 hover:bg-teal-50"><Plus className="h-4 w-4" />Agregar empresa</button>}
       {visible.map((organization) => <section key={organization.id} className="space-y-5">
         {organizationId === "all" && <header className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-3"><h2 className="text-xl font-bold text-gray-900">{organization.name}</h2><button type="button" onClick={() => { setOrganizationId(organization.id); localStorage.setItem("chkdoor-selected-organization-v1", organization.id); }} className="text-sm font-semibold text-teal-700">Ver empresa →</button></header>}
         {companyView(organization.id)}
@@ -255,11 +226,10 @@ function App() {
           <div className="mb-5 hidden items-center justify-between gap-3 rounded-2xl border border-gray-100 bg-white px-4 py-3 shadow-sm lg:flex">
             <label className="flex items-center gap-3 text-sm font-medium text-gray-600"><Building2 className="h-4 w-4 text-teal-600" /><span>Empresas</span><select aria-label="Empresas" value={organizationId} onChange={(event) => { setOrganizationId(event.target.value); localStorage.setItem("chkdoor-selected-organization-v1", event.target.value); }} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900"><option value="all">Todas las empresas</option>{organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}</option>)}</select></label>
           </div>
-          {organizationError && !showCreateOrganization && <div role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{organizationError}</div>}
           {currentView()}
         </main>
       </div>
-      <AnimatedModal open={showCreateOrganization} onClose={() => setShowCreateOrganization(false)} label="Agregar empresa" dismissible={!creatingOrganization}><section className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl" onClick={(event) => event.stopPropagation()}><h2 className="text-lg font-semibold text-gray-900">Agregar empresa</h2><p className="mt-1 text-sm text-gray-500">Cada empresa tendrá sus propios empleados, horarios y registros.</p><form onSubmit={createOrganization} className="mt-5 space-y-4"><label className="block text-sm font-medium text-gray-700">Nombre<input required autoFocus maxLength={120} value={newOrganizationName} onChange={(event) => setNewOrganizationName(event.target.value)} className="mt-1.5 w-full rounded-xl border border-gray-200 px-3.5 py-3 outline-none focus:ring-2 focus:ring-teal-500" /></label>{organizationError && <p role="alert" className="text-sm text-red-700">{organizationError}</p>}<div className="flex gap-3"><button type="button" onClick={() => setShowCreateOrganization(false)} className="flex-1 rounded-xl bg-gray-100 px-4 py-3 text-sm font-medium text-gray-700">Cancelar</button><button disabled={creatingOrganization} className="flex-1 rounded-xl bg-teal-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{creatingOrganization ? "Creando…" : "Crear empresa"}</button></div></form></section></AnimatedModal>
+
     </div>
   );
 }

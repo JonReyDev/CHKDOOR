@@ -3,7 +3,7 @@ import { LogIn, UserPlus } from "lucide-react";
 import { hasSupabaseClientConfig, supabase } from "@/lib/supabase";
 
 export default function AuthView({ worker = false }: { worker?: boolean }) {
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [mode, setMode] = useState<"login" | "signup">(!worker && new URLSearchParams(window.location.search).has("registro") ? "signup" : "login");
   const [adminName, setAdminName] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [email, setEmail] = useState("");
@@ -24,7 +24,7 @@ export default function AuthView({ worker = false }: { worker?: boolean }) {
 
     const result = mode === "login"
       ? await supabase.auth.signInWithPassword({ email: email.trim(), password })
-      : await supabase.auth.signUp({ email: email.trim(), password, options: { data: { full_name: adminName.trim(), company_name: companyName.trim() } } });
+      : await supabase.auth.signUp({ email: email.trim(), password, options: { data: { full_name: adminName.trim(), company_name: companyName.trim(), requested_plan: worker ? null : new URLSearchParams(window.location.search).get("plan") } } });
 
     if (result.error) setError(result.error.message);
     else if (mode === "signup" && !result.data.session) {
@@ -39,7 +39,7 @@ export default function AuthView({ worker = false }: { worker?: boolean }) {
         <img src="/brand/chkdor-logo.png" alt="CHKDor · Tu jornada comienza aquí" className="mb-7 h-auto w-full rounded-xl object-contain" />
         <a href="/" className="mb-5 inline-flex items-center gap-1.5 text-sm font-medium text-teal-700 hover:text-teal-800">← Volver a CHKDOOR</a>
         <h1 className="text-2xl font-bold text-gray-900">{mode === "login" ? "Inicia sesión" : "Crea tu cuenta"}</h1>
-        <p className="mt-2 text-sm leading-6 text-gray-500">{mode === "login" ? worker ? "Accede para revisar y responder sobre tu jornada." : "Accede a tus empresas y registros de asistencia." : worker ? "Crea tu cuenta personal. Tu administrador vinculará tu correo confirmado con tu perfil de empleado." : "Registra tus datos y los de tu empresa para comenzar."}</p>
+        <p className="mt-2 text-sm leading-6 text-gray-500">{mode === "login" ? worker ? "Accede para revisar y responder sobre tu jornada." : "Accede a tus empresas y registros de asistencia." : worker ? "Crea tu cuenta personal. Tu administrador vinculará tu correo confirmado con tu perfil de empleado." : "Crea el acceso del administrador. Después confirmarás tu paquete y completarás los datos de tu empresa."}</p>
         {!hasSupabaseClientConfig && <div role="alert" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Configura la URL y la clave pública de Supabase en el archivo .env para habilitar el acceso.</div>}
         <form onSubmit={submit} className="mt-6 space-y-4">
           {mode === "signup" && <>

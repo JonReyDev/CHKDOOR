@@ -1,33 +1,6 @@
 import { Check } from "lucide-react";
 
-const PLANS = [
-  {
-    name: "Básico",
-    price: "$29",
-    note: "MXN por colaborador / mes",
-    items: ["Checada por WhatsApp", "Bitácora de asistencia", "Hasta 25 colaboradores"],
-    featured: false,
-  },
-  {
-    name: "Empresa",
-    price: "$45",
-    note: "MXN por colaborador / mes",
-    items: [
-      "Todo lo de Básico",
-      "Horas extra LFT y reporte ISR",
-      "Buzón de solicitudes",
-      "Exportación CSV, Excel y PDF",
-    ],
-    featured: true,
-  },
-  {
-    name: "Corporativo",
-    price: "A medida",
-    note: "Más de 250 colaboradores",
-    items: ["Múltiples sedes", "Soporte prioritario", "Integración con tu nómina"],
-    featured: false,
-  },
-];
+import { PLANS } from "@/lib/plans";
 
 type PricingSectionProps = {
   href: string;
@@ -71,7 +44,7 @@ export default function PricingSection({ href, signedIn }: PricingSectionProps) 
                 ))}
               </ul>
               <a
-                href={href}
+                href={signedIn ? href : `/login?registro=1&plan=${plan.id}`}
                 className="mt-8 inline-flex min-h-11 items-center justify-center rounded-xl bg-[#68192F] px-4 text-sm font-bold text-white transition hover:bg-[#521326]"
                 aria-label={`${signedIn ? "Ir al panel" : "Comenzar"} con el plan ${plan.name}`}
               >
