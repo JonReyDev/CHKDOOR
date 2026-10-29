@@ -1,3 +1,4 @@
+import WhatsAppDeliveryStatus from "@/components/WhatsAppDeliveryStatus";
 import { supabase, getFunctionErrorMessage } from "@/lib/supabase";
 import { parseAttendanceCommand } from "../../supabase/functions/_shared/attendance-command";
 import { useState } from "react";
@@ -102,6 +103,8 @@ export default function WhatsAppSetupView({ organizationId }: { organizationId: 
         <h1 className="text-2xl font-bold text-gray-900">Integración WhatsApp</h1>
         <p className="text-sm text-gray-500 mt-1">Conecta Meta WhatsApp Business API para que los empleados chequen enviando un mensaje</p>
       </div>
+
+      <WhatsAppDeliveryStatus organizationId={organizationId} />
 
       <section className="rounded-2xl border border-gray-200 bg-white p-5">
         <h2 className="font-semibold text-gray-900">Comprobar conexión con Meta</h2>

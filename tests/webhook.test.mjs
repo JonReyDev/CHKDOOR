@@ -93,3 +93,22 @@ test('tracking failure does not discard a saved movement or resend its confirmat
  assert.equal(result.messages[0].confirmation.sent,true);
  assert.ok(result.messages[0].confirmation.trackingError);
 });
+
+test('Meta rejection persists safe diagnostic codes without credentials or message contents',async()=>{
+ const app=setup({sending:true,metaStatus:400});
+ await app.handler(await request('ENTRADA'));
+ const diagnostic=app.tableInserts.find((item)=>item.table==='whatsapp_reply_failures');
+ assert.equal(diagnostic.row.error_code,131037);
+ assert.equal(diagnostic.row.error_kind,'meta');
+ assert.equal(diagnostic.row.provider_message_id,'wamid.test');
+ assert.equal(diagnostic.row.employee_id,'employee');
+ assert.equal(diagnostic.row.organization_id,'org');
+ assert.ok(!JSON.stringify(diagnostic).includes('test-token'));
+ assert.equal(diagnostic.row.error,undefined);
+});
+test('missing sending credentials persist a configuration diagnostic',async()=>{
+ const app=setup(); await app.handler(await request('ENTRADA'));
+ const diagnostic=app.tableInserts.find((item)=>item.table==='whatsapp_reply_failures');
+ assert.equal(diagnostic.row.error_kind,'configuration');
+ assert.equal(app.inserts.length,1);
+});

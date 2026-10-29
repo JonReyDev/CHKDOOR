@@ -50,14 +50,14 @@ function decodeHex(hex: string): Uint8Array | null {
 }
 
 async function sendTextReply(to: string, body: string) {
-  const token = Deno.env.get("WHATSAPP_ACCESS_TOKEN");
-  const phoneNumberId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID");
+  const token = Deno.env.get("WHATSAPP_ACCESS_TOKEN")?.trim();
+  const phoneNumberId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID")?.trim();
   if (!token || !phoneNumberId) {
     console.error("whatsapp_confirmation_failed", JSON.stringify({ reason: "missing_credentials", hasToken: Boolean(token), hasPhoneNumberId: Boolean(phoneNumberId) }));
-    return { sent: false, error: "WhatsApp sending credentials are not configured." };
+    return { sent: false, error: "WhatsApp sending credentials are not configured.", kind: "configuration" };
   }
 
-  const graphVersion = Deno.env.get("WHATSAPP_GRAPH_API_VERSION") ?? "v25.0";
+  const graphVersion = Deno.env.get("WHATSAPP_GRAPH_API_VERSION")?.trim() || "v25.0";
 
   try {
     const response = await fetch(`https://graph.facebook.com/${graphVersion}/${encodeURIComponent(phoneNumberId)}/messages`, {
@@ -86,18 +86,18 @@ async function sendTextReply(to: string, body: string) {
         details: metaError?.error_data?.details,
       };
       console.error("whatsapp_confirmation_rejected", JSON.stringify({ ...error, httpStatus: response.status }));
-      return { sent: false, error: error.message, code: error.code, subcode: error.subcode, details: error.details };
+      return { sent: false, kind: "meta", error: error.message, code: error.code, subcode: error.subcode, details: error.details };
     }
     const messageId = typeof payload === "object" && payload !== null && "messages" in payload
       ? (payload as { messages?: Array<{ id?: string }> }).messages?.[0]?.id
       : undefined;
-    if (!messageId) return { sent: false, error: "Meta no devolvió un identificador de mensaje." };
+    if (!messageId) return { sent: false, kind: "missing_message_id", error: "Meta no devolvió un identificador de mensaje." };
     console.info("whatsapp_confirmation_accepted", JSON.stringify({ messageId }));
     return { sent: true, messageId };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Confirmation send failed.";
     console.error("whatsapp_confirmation_failed", JSON.stringify({ reason: message }));
-    return { sent: false, error: message };
+    return { sent: false, kind: "network", error: message };
   }
 }
 
@@ -170,8 +170,18 @@ export default {
       }
     }
 
-    async function reply(to: string, employee: { id: string; organization_id: string }, action: string, body: string) {
+    async function reply(to: string, employee: { id: string; organization_id: string }, action: string, body: string, providerMessageId: string) {
       const result = await sendTextReply(to, body);
+      if (!result.sent) {
+        try {
+          const { error } = await ctx.supabaseAdmin.from("whatsapp_reply_failures").insert({
+            organization_id: employee.organization_id, employee_id: employee.id,
+            provider_message_id: providerMessageId, action, error_kind: result.kind ?? "unknown",
+            error_code: result.code ?? null, error_subcode: result.subcode ?? null,
+          }).select("id").single();
+          if (error) throw error;
+        } catch { console.error("whatsapp_failure_tracking_failed"); }
+      }
       if (result.sent && result.messageId) {
         try {
           const { error } = await ctx.supabaseAdmin.from("whatsapp_outbound_messages").upsert({
@@ -219,7 +229,7 @@ export default {
         }).select("provider_message_id").single();
         if (claimError?.code === "23505") { results.push({ phone, status: "duplicate", reason: "help_already_attempted" }); continue; }
         if (claimError) { results.push({ phone, status: "error", reason: "help_claim_failed" }); continue; }
-        const confirmation = await reply(message.from, employee, "help", commandHelp);
+        const confirmation = await reply(message.from, employee, "help", commandHelp, message.id);
         results.push({ phone, status: confirmation.sent ? "help_sent" : "help_failed", reason: "unknown_command", confirmation });
         continue;
       }
@@ -249,7 +259,7 @@ export default {
         const { data: organization } = await ctx.supabaseAdmin.from("organizations").select("time_zone")
           .eq("id", employee.organization_id).maybeSingle();
         const confirmation = await reply(message.from, employee, type,
-          checkConfirmation(employee.name, type, timestamp, organization?.time_zone ?? "America/Mexico_City"));
+          checkConfirmation(employee.name, type, timestamp, organization?.time_zone ?? "America/Mexico_City"), message.id);
         results.push({
           phone,
           employee: employee.name,
