@@ -81,7 +81,7 @@ function App() {
     let cancelled = false;
     setOrganizationsLoading(true);
     setOrganizationLoadError("");
-    void supabase.from("organizations").select("id,name,time_zone").order("name").then(({ data, error }) => {
+    void supabase.from("organizations").select("id,name,time_zone,archived_at").order("name").then(({ data, error }) => {
       if (cancelled) return;
       if (error) setOrganizationLoadError(error.message);
       const rows = (data ?? []) as Organization[];
@@ -125,13 +125,13 @@ function App() {
       case "incidents": return <IncidentsView key={organizationId} organizationId={organizationId} timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />;
       case "overtime": return <ReportsView timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} key={organizationId} organizationId={organizationId} overtimeOnly />;
       case "reports": return <ReportsView timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} key={organizationId} organizationId={organizationId} />;
-      case "company": return <CompanySettingsView key={organizationId} organizationId={organizationId} organizationName={organizations.find((org) => org.id === organizationId)?.name ?? ""} onOrganizationUpdated={(updated) => setOrganizations((current) => current.map((org) => org.id === updated.id ? updated : org))} />;
+      case "company": return <CompanySettingsView key={organizationId} organizationId={organizationId} organizationName={organizations.find((org) => org.id === organizationId)?.name ?? ""} archived={Boolean(organizations.find((org) => org.id === organizationId)?.archived_at)} onLifecycleChanged={(action) => { setOrganizations((current) => action === "delete" ? current.filter((org) => org.id !== organizationId) : current.map((org) => org.id === organizationId ? { ...org, archived_at: action === "archive" ? new Date().toISOString() : null } : org)); setOrganizationId("all"); localStorage.setItem("chkdoor-selected-organization-v1", "all"); }} onOrganizationUpdated={(updated) => setOrganizations((current) => current.map((org) => org.id === updated.id ? { ...org, ...updated } : org))} />;
     }
   };
 
   const currentView = () => {
-    if (active === "attendance") return <RecordsView organizations={organizations} selectedCompany={organizationId} onCompanyChange={(id) => { setOrganizationId(id); localStorage.setItem("chkdoor-selected-organization-v1", id); }} />;
-    const visible = organizationId === "all" ? organizations : organizations.filter((organization) => organization.id === organizationId);
+    if (active === "attendance") return <RecordsView organizations={organizations.filter((org) => !org.archived_at || org.id === organizationId)} selectedCompany={organizationId} onCompanyChange={(id) => { setOrganizationId(id); localStorage.setItem("chkdoor-selected-organization-v1", id); }} />;
+    const visible = organizationId === "all" ? organizations.filter((organization) => !organization.archived_at) : organizations.filter((organization) => organization.id === organizationId);
     return <div className="space-y-8">
       {active === "company" && <button type="button" onClick={() => { setShowCreateOrganization(true); }} className="inline-flex items-center gap-2 rounded-xl border border-teal-100 bg-white px-4 py-2.5 text-sm font-medium text-teal-700 hover:bg-teal-50"><Plus className="h-4 w-4" />Agregar empresa</button>}
       {visible.map((organization) => <section key={organization.id} className="space-y-5">
@@ -219,13 +219,13 @@ function App() {
             <Menu className="w-5 h-5" />
           </button>
           <img src="/brand/chkdor-logo.png" alt="CHKDor" className="h-auto w-28 shrink-0 rounded-md object-contain" />
-          <select aria-label="Empresa" value={organizationId} onChange={(event) => { setOrganizationId(event.target.value); localStorage.setItem("chkdoor-selected-organization-v1", event.target.value); }} className="ml-auto max-w-40 rounded-lg border border-gray-200 px-2 py-1.5 text-xs"><option value="all">Todas las empresas</option>{organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}</option>)}</select>
+          <select aria-label="Empresa" value={organizationId} onChange={(event) => { setOrganizationId(event.target.value); localStorage.setItem("chkdoor-selected-organization-v1", event.target.value); }} className="ml-auto max-w-40 rounded-lg border border-gray-200 px-2 py-1.5 text-xs"><option value="all">Todas las empresas</option>{organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}{organization.archived_at ? " (Archivada)" : ""}</option>)}</select>
         </header>
 
         {/* Content */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
           <div className="mb-5 hidden items-center justify-between gap-3 rounded-2xl border border-gray-100 bg-white px-4 py-3 shadow-sm lg:flex">
-            <label className="flex items-center gap-3 text-sm font-medium text-gray-600"><Building2 className="h-4 w-4 text-teal-600" /><span>Empresas</span><select aria-label="Empresas" value={organizationId} onChange={(event) => { setOrganizationId(event.target.value); localStorage.setItem("chkdoor-selected-organization-v1", event.target.value); }} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900"><option value="all">Todas las empresas</option>{organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}</option>)}</select></label>
+            <label className="flex items-center gap-3 text-sm font-medium text-gray-600"><Building2 className="h-4 w-4 text-teal-600" /><span>Empresas</span><select aria-label="Empresas" value={organizationId} onChange={(event) => { setOrganizationId(event.target.value); localStorage.setItem("chkdoor-selected-organization-v1", event.target.value); }} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900"><option value="all">Todas las empresas</option>{organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}{organization.archived_at ? " (Archivada)" : ""}</option>)}</select></label>
           </div>
           <div className="mb-5 flex justify-end"><LiveClock timeZone={organizations.find((organization) => organization.id === organizationId)?.time_zone ?? "America/Mexico_City"} /></div>
           {currentView()}

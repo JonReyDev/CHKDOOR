@@ -39,3 +39,9 @@ Las migraciones están en `supabase/migrations/` y las funciones en `supabase/fu
 Meta debe aprobar el nombre visible del remitente y las plantillas. La recepción requiere verificar el webhook y suscribir los eventos `messages` en la cuenta correspondiente.
 
 Las reglas de jornada se documentan en `docs/JORNADAS.md`. Subir el código a GitHub no copia los datos de Supabase ni despliega automáticamente la aplicación.
+
+## Archivo y eliminación de empresas
+
+En Configuración, el propietario puede archivar, restaurar o eliminar una empresa confirmando su nombre exacto. Las archivadas se excluyen de «Todas las empresas» y permanecen disponibles individualmente en el selector; archivar organiza la vista, no suspende la recepción de asistencia por WhatsApp. El borrado solo permite empresas sin datos operativos ni historial, y conserva las restricciones de claves foráneas.
+
+Antes de publicar esta interfaz, aplica `supabase/migrations/20261029190000_company_lifecycle.sql`. La prueba `tests/company-lifecycle.sql` se ejecuta dentro de una transacción que se revierte, después de aplicar las migraciones, en una base de pruebas.

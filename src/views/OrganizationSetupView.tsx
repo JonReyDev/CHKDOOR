@@ -3,7 +3,7 @@ import { LogOut, Check } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { PLANS } from "@/lib/plans";
 
-export type Organization = { id: string; name: string; time_zone: string };
+export type Organization = { id: string; name: string; time_zone: string; archived_at?: string | null };
 const input = "mt-1.5 block w-full rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-gray-900 outline-none focus:ring-2 focus:ring-teal-500";
 
 export default function OrganizationSetupView({ initialCompanyName = "", initialPlan = "", contactEmail = "", onCreated, onSignOut, onCancel }: {

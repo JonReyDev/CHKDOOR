@@ -6,24 +6,40 @@ import WorkerAccountSettings from "@/views/WorkerAccountSettings";
 import WhatsAppSetupView from "@/views/WhatsAppSetupView";
 import { supabase } from "@/lib/supabase";
 
-export default function CompanySettingsView({ organizationId, organizationName, onOrganizationUpdated }: { organizationId: string; organizationName: string; onOrganizationUpdated: (organization: { id: string; name: string; time_zone: string }) => void }) {
+export default function CompanySettingsView({ organizationId, organizationName, onOrganizationUpdated, archived, onLifecycleChanged }: { archived: boolean; onLifecycleChanged: (action: "archive" | "restore" | "delete") => void; organizationId: string; organizationName: string; onOrganizationUpdated: (organization: { id: string; name: string; time_zone: string }) => void }) {
   const [companyName, setCompanyName] = useState(organizationName);
   const [timeZone, setTimeZone] = useState("America/Mexico_City");
   const [companySaving, setCompanySaving] = useState(false);
   const [companySaved, setCompanySaved] = useState(false);
+  const [owner, setOwner] = useState(false);
+  const [lifecycleAction, setLifecycleAction] = useState<"archive" | "restore" | "delete" | null>(null);
+  const [confirmation, setConfirmation] = useState("");
+  const [lifecycleBusy, setLifecycleBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => { setCompanyName(organizationName); }, [organizationName]);
 
   useEffect(() => {
     let cancelled = false;
-    void supabase.from("organizations").select("name,time_zone").eq("id", organizationId).single().then(({ data, error: queryError }) => {
+    void supabase.from("organizations").select("name,time_zone,created_by").eq("id", organizationId).single().then(({ data, error: queryError }) => {
       if (cancelled) return;
       if (queryError) setError(queryError.message);
-      else if (data) { setCompanyName(data.name); setTimeZone(data.time_zone); }
+      else if (data) { setCompanyName(data.name); setTimeZone(data.time_zone); void supabase.auth.getUser().then(({ data: auth }) => { if (!cancelled) setOwner(auth.user?.id === data.created_by); }); }
     });
-    return () => { cancelled = true; };
+
+  return () => { cancelled = true; };
   }, [organizationId]);
+
+  async function manageCompany() {
+    if (!lifecycleAction || confirmation !== organizationName) return;
+    setLifecycleBusy(true); setError("");
+    try {
+      const { error: actionError } = await supabase.rpc("manage_organization", { p_id: organizationId, p_action: lifecycleAction, p_name: confirmation });
+      if (actionError) throw actionError;
+      onLifecycleChanged(lifecycleAction);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : (cause as { message?: string }).message ?? "No se pudo completar la acción."); }
+    finally { setLifecycleBusy(false); }
+  }
 
   async function saveCompany() {
     setCompanySaving(true); setCompanySaved(false); setError("");
@@ -47,6 +63,19 @@ export default function CompanySettingsView({ organizationId, organizationName, 
       </section>
 
       {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+      {owner && <section className="rounded-2xl border border-red-100 bg-white p-5 sm:p-6">
+        <h2 className="font-semibold text-gray-900">Administrar empresa{archived ? " · Archivada" : ""}</h2>
+        <p className="mt-2 text-sm text-gray-600">Archivar oculta la empresa de la vista Todas las empresas y conserva sus datos. Puedes seleccionarla para consultar su historial o restaurarla. Solo se pueden eliminar empresas sin empleados, configuración ni historial.</p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button disabled={lifecycleBusy} onClick={() => { setLifecycleAction(archived ? "restore" : "archive"); setConfirmation(""); }} className="rounded-xl border px-4 py-2 text-sm">{archived ? "Restaurar empresa" : "Archivar empresa"}</button>
+          <button disabled={lifecycleBusy} onClick={() => { setLifecycleAction("delete"); setConfirmation(""); }} className="rounded-xl border border-red-200 px-4 py-2 text-sm text-red-700">Eliminar empresa</button>
+        </div>
+        {lifecycleAction && <div className="mt-4 rounded-xl bg-gray-50 p-4">
+          <p className="text-sm">{lifecycleAction === "delete" ? "La eliminación es permanente. " : ""}Para confirmar, escribe el nombre exacto: <strong>{organizationName}</strong></p>
+          <input aria-label="Nombre de empresa para confirmar" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} disabled={lifecycleBusy} className="mt-3 w-full rounded-xl border p-3" />
+          <div className="mt-3 flex gap-3"><button disabled={lifecycleBusy || confirmation !== organizationName} onClick={() => void manageCompany()} className="rounded-xl bg-red-700 px-4 py-2 text-sm text-white disabled:opacity-50">{lifecycleBusy ? "Procesando…" : lifecycleAction === "delete" ? "Confirmar eliminación" : lifecycleAction === "archive" ? "Confirmar archivo" : "Confirmar restauración"}</button><button disabled={lifecycleBusy} onClick={() => setLifecycleAction(null)} className="px-3 text-sm">Cancelar</button></div>
+        </div>}
+      </section>}
       <CompanyAudit organizationId={organizationId} />
       <WorkerAccountSettings organizationId={organizationId} />
       <details className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
