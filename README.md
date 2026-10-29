@@ -44,4 +44,4 @@ Las reglas de jornada se documentan en `docs/JORNADAS.md`. Subir el código a Gi
 
 En Configuración, el propietario puede archivar, restaurar o eliminar una empresa confirmando su nombre exacto. Las archivadas se excluyen de «Todas las empresas» y permanecen disponibles individualmente en el selector; archivar organiza la vista, no suspende la recepción de asistencia por WhatsApp. El borrado solo permite empresas sin datos operativos ni historial, y conserva las restricciones de claves foráneas.
 
-Antes de publicar esta interfaz, aplica `supabase/migrations/20261029190000_company_lifecycle.sql`. La prueba `tests/company-lifecycle.sql` se ejecuta dentro de una transacción que se revierte, después de aplicar las migraciones, en una base de pruebas.
+Antes de publicar esta interfaz, aplica `supabase/migrations/20261029190000_company_lifecycle.sql`, `supabase/migrations/20261029193000_allow_empty_company_schedule_cleanup.sql` y `supabase/migrations/20261029194000_cleanup_unused_schedule_snapshots.sql`. La prueba `tests/company-lifecycle.sql` se ejecuta dentro de una transacción que se revierte, después de aplicar las migraciones, en una base de pruebas.

@@ -6,7 +6,12 @@ begin
   insert into public.organizations(id,name,created_by) values(empty_id,'Empty lifecycle test',owner_id),(used_id,'Used lifecycle test',owner_id);
   perform set_config('request.jwt.claim.sub',outsider::text,true);
   begin
-    perform public.manage_organization(empty_id,'delete','Empty lifecycle test');
+    -- Simulate legacy/default schedules created before audit tracking was enabled.
+  alter table public.work_schedules disable trigger audit_work_schedules;
+  insert into public.work_schedules(organization_id,name,weekday,starts_at,ends_at) values(empty_id,'Default',1,'09:00','18:00');
+  insert into public.schedule_versions(organization_id,schedule_id,effective_from,snapshot) select organization_id,id,current_date,to_jsonb(s) from public.work_schedules s where organization_id=empty_id;
+  alter table public.work_schedules enable trigger audit_work_schedules;
+  perform public.manage_organization(empty_id,'delete','Empty lifecycle test');
     raise exception 'TEST FAILED: outsider deleted company';
   exception when raise_exception then if sqlerrm like 'TEST FAILED:%' then raise; end if; end;
   perform set_config('request.jwt.claim.sub',owner_id::text,true);
@@ -14,8 +19,16 @@ begin
     perform public.manage_organization(empty_id,'delete','Wrong name');
     raise exception 'TEST FAILED: missing name confirmation';
   exception when raise_exception then if sqlerrm like 'TEST FAILED:%' then raise; end if; end;
+  -- Simulate legacy/default schedules created before audit tracking was enabled.
+  alter table public.work_schedules disable trigger audit_work_schedules;
+  insert into public.work_schedules(organization_id,name,weekday,starts_at,ends_at) values(empty_id,'Default',1,'09:00','18:00');
+  insert into public.schedule_versions(organization_id,schedule_id,effective_from,snapshot) select organization_id,id,current_date,to_jsonb(s) from public.work_schedules s where organization_id=empty_id;
+  alter table public.work_schedules enable trigger audit_work_schedules;
   perform public.manage_organization(empty_id,'delete','Empty lifecycle test');
   if exists(select 1 from public.organizations where id=empty_id) then raise exception 'TEST FAILED: empty company not deleted'; end if;
+  if exists(select 1 from public.work_schedules where organization_id=empty_id) then raise exception 'TEST FAILED: unused schedules not deleted'; end if;
+  if exists(select 1 from public.schedule_versions where organization_id=empty_id) then raise exception 'TEST FAILED: unused snapshots not deleted'; end if;
+  if exists(select 1 from public.journey_audit where organization_id=empty_id) then raise exception 'TEST FAILED: cascade recreated audit'; end if;
   insert into public.employees(id,name,phone,organization_id) values(gen_random_uuid(),'Test employee',used_id::text,used_id);
   begin
     perform public.manage_organization(used_id,'delete','Used lifecycle test');
