@@ -1,3 +1,4 @@
+import { isValidMexicanPhone, normalizePhoneNumber } from "../src/lib/utils.ts";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -6,6 +7,7 @@ import vm from 'node:vm';
 
 function setup() {
   const rows = [];
+  const sends = [];
   const query = (table) => ({
     select() { return this; },
     eq() { return this; },
@@ -20,8 +22,9 @@ function setup() {
   let source = readFileSync(new URL('../supabase/functions/whatsapp-send-welcome/index.ts', import.meta.url), 'utf8')
     .replace('import { withSupabase } from "npm:@supabase/server@1";', 'const withSupabase = (_config, handler) => handler;')
     .replace('export default {', 'globalThis.app = {');
-  source = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
-  const context = vm.createContext({
+  source = source.replace(/^import .* from "\.\.\/\.\.\/\.\.\/src\/lib\/utils\.ts";\r?\n/m, "");
+ source = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+  const context = vm.createContext({isValidMexicanPhone, normalizePhoneNumber,
     Request,
     Response,
     AbortSignal,
@@ -30,12 +33,13 @@ function setup() {
       WHATSAPP_ACCESS_TOKEN: 'server-token',
       WHATSAPP_PHONE_NUMBER_ID: 'configured-number',
     }[name]; } } },
-    fetch: async () => Response.json({ messages: [{ id: 'wamid.outbound' }] }),
+    fetch: async (url, options) => { sends.push({ url, body: JSON.parse(options.body) }); return Response.json({ messages: [{ id: 'wamid.outbound' }] }); },
   });
   vm.runInContext(source, context);
   const supabase = { from: query };
   return {
     rows,
+    sends,
     run: () => context.app.fetch(new Request('https://test.invalid', {
       method: 'POST',
       body: JSON.stringify({ employeeId: 'employee', organizationId: 'org' }),
@@ -57,4 +61,15 @@ test('accepted welcome message is recorded for delivery tracking', async () => {
   assert.equal(app.rows[0].row.message_id, 'wamid.outbound');
   assert.equal(app.rows[0].row.organization_id, 'org');
   assert.equal(app.rows[0].row.employee_id, 'employee');
+});
+
+test('welcome uses the configured sender and approved-template structure with employee name', async () => {
+ const app=setup();
+ await app.run();
+ assert.match(app.sends[0].url,/configured-number\/messages$/);
+ assert.equal(app.sends[0].body.to,'525512345678');
+ assert.equal(app.sends[0].body.type,'template');
+ assert.equal(app.sends[0].body.template.name,'chkdoor_bienvenida');
+ assert.equal(app.sends[0].body.template.language.code,'es_MX');
+ assert.equal(app.sends[0].body.template.components[0].parameters[0].text,'Junito Perez');
 });

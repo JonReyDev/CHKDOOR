@@ -59,3 +59,12 @@ Fuentes oficiales revisadas:
 - Ley Federal del Trabajo, arts. 58–68, 132 XXXIV y transitorios: https://www.diputados.gob.mx/LeyesBiblio/pdf/LFT.pdf
 
 Las reglas implementadas son controles operativos para esos supuestos. No constituyen certificación STPS ni un motor completo de nómina. No calculan impuestos, primas dominicales, trabajo en descansos/festivos, convenios especiales o excepciones sectoriales. Las reglas administrativas futuras deben revisarse antes de prometer cumplimiento integral. La identificación telefónica o por correo no es identificación biométrica. Una auditoría en base de datos tampoco equivale a almacenamiento WORM frente al propietario de la infraestructura.
+
+
+## Respuestas de WhatsApp
+
+La portada y el webhook comparten el formato de confirmación de entrada, salida y pausas. La demostración usa datos de ejemplo y no muestra saldos de vacaciones ni totales de horas no calculados.
+
+Para un empleado activo identificado, los mensajes de texto no reconocidos reciben una guía de comandos; no generan checadas. `whatsapp_help_receipts` reserva el ID de Meta antes de intentar esa respuesta para evitar duplicados, incluso con reintentos concurrentes. Se realiza un intento por evento: un envío rechazado o de resultado incierto no se reenvía automáticamente; el trabajador puede enviar AYUDA de nuevo. Números sin empleado asociado y contenido sin texto no reciben esta guía.
+
+Las confirmaciones aceptadas se guardan en `whatsapp_outbound_messages` con empresa, empleado, destinatario y acción (`in`, `out`, `break_start`, `break_end`, `help`). Los estados posteriores de Meta se enlazan por ID. Un rechazo al enviar la confirmación no elimina la checada guardada. Aceptado por Meta no significa entregado; si falla el seguimiento se registra en logs y en el resultado del webhook.

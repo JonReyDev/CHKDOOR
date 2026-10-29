@@ -2,6 +2,8 @@ import { withSupabase } from "npm:@supabase/server@1";
 import { normalizePhoneNumber } from "../../../src/lib/utils.ts";
 import { parseAttendanceCommand } from "../_shared/attendance-command.ts";
 
+import { checkConfirmation, commandHelp } from "../_shared/whatsapp-responses.ts";
+
 interface MetaWebhookMessage {
   id?: unknown;
   from?: unknown;
@@ -47,7 +49,7 @@ function decodeHex(hex: string): Uint8Array | null {
   return bytes;
 }
 
-async function sendCheckConfirmation(to: string, employeeName: string, type: "in" | "out" | "break_start" | "break_end", timestamp: string, timeZone: string) {
+async function sendTextReply(to: string, body: string) {
   const token = Deno.env.get("WHATSAPP_ACCESS_TOKEN");
   const phoneNumberId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID");
   if (!token || !phoneNumberId) {
@@ -55,11 +57,6 @@ async function sendCheckConfirmation(to: string, employeeName: string, type: "in
     return { sent: false, error: "WhatsApp sending credentials are not configured." };
   }
 
-  const label = { in: "entrada", out: "salida", break_start: "pausa", break_end: "reanudación" }[type];
-  const time = new Date(timestamp).toLocaleString("es-MX", {
-    timeZone, day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
-  });
-  const body = `✅ ${employeeName}, tu ${label} quedó registrada a las ${time}.`;
   const graphVersion = Deno.env.get("WHATSAPP_GRAPH_API_VERSION") ?? "v25.0";
 
   try {
@@ -73,6 +70,7 @@ async function sendCheckConfirmation(to: string, employeeName: string, type: "in
         type: "text",
         text: { preview_url: false, body },
       }),
+      signal: AbortSignal.timeout(15000),
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
@@ -93,7 +91,8 @@ async function sendCheckConfirmation(to: string, employeeName: string, type: "in
     const messageId = typeof payload === "object" && payload !== null && "messages" in payload
       ? (payload as { messages?: Array<{ id?: string }> }).messages?.[0]?.id
       : undefined;
-    console.info("whatsapp_confirmation_accepted", JSON.stringify({ messageId, type }));
+    if (!messageId) return { sent: false, error: "Meta no devolvió un identificador de mensaje." };
+    console.info("whatsapp_confirmation_accepted", JSON.stringify({ messageId }));
     return { sent: true, messageId };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Confirmation send failed.";
@@ -171,6 +170,24 @@ export default {
       }
     }
 
+    async function reply(to: string, employee: { id: string; organization_id: string }, action: string, body: string) {
+      const result = await sendTextReply(to, body);
+      if (result.sent && result.messageId) {
+        try {
+          const { error } = await ctx.supabaseAdmin.from("whatsapp_outbound_messages").upsert({
+            message_id: result.messageId, organization_id: employee.organization_id,
+            employee_id: employee.id, recipient: normalizePhone(to), action,
+            accepted_at: new Date().toISOString(),
+          }, { onConflict: "message_id" });
+          if (error) throw error;
+        } catch {
+          console.error("whatsapp_reply_tracking_failed", JSON.stringify({ messageId: result.messageId, action }));
+          return { ...result, trackingError: "No se pudo guardar el seguimiento de entrega." };
+        }
+      }
+      return result;
+    }
+
     const results: Array<{ phone: string; status: string; employee?: string; type?: "in" | "out" | "break_start" | "break_end"; entry_id?: string; reason?: string; error?: string; confirmation?: { sent: boolean; error?: string; code?: number } }> = [];
     for (const message of messages) {
       if (typeof message.from !== "string" || !message.from.trim()) continue;
@@ -189,18 +206,25 @@ export default {
         continue;
       }
 
+      const messageSeconds = typeof message.timestamp === "string" ? Number(message.timestamp) : Number.NaN;
+      if (!Number.isFinite(messageSeconds) || typeof message.id !== "string" || !message.id || !Number.isFinite(new Date(messageSeconds * 1000).getTime())) {
+        results.push({phone, status:"error", reason:"missing_provider_id_or_timestamp"});
+        continue;
+      }
       const parsed = parseAttendanceCommand(text);
       if (!parsed) {
-        results.push({ phone, status: "ignored", employee: employee.name, reason: "unknown_command" });
+        if (!text) { results.push({ phone, status: "ignored", reason: "unsupported_message" }); continue; }
+        const { error: claimError } = await ctx.supabaseAdmin.from("whatsapp_help_receipts").insert({
+          provider_message_id: message.id, organization_id: employee.organization_id, employee_id: employee.id,
+        }).select("provider_message_id").single();
+        if (claimError?.code === "23505") { results.push({ phone, status: "duplicate", reason: "help_already_attempted" }); continue; }
+        if (claimError) { results.push({ phone, status: "error", reason: "help_claim_failed" }); continue; }
+        const confirmation = await reply(message.from, employee, "help", commandHelp);
+        results.push({ phone, status: confirmation.sent ? "help_sent" : "help_failed", reason: "unknown_command", confirmation });
         continue;
       }
       const { type } = parsed;
 
-      const messageSeconds = typeof message.timestamp === "string" ? Number(message.timestamp) : Number.NaN;
-      if (!Number.isFinite(messageSeconds) || typeof message.id !== "string" || !message.id) {
-        results.push({phone, status:"error", reason:"missing_provider_id_or_timestamp"});
-        continue;
-      }
       const timestamp = new Date(messageSeconds * 1000).toISOString();
       const { data: duplicate, error: duplicateError } = await ctx.supabaseAdmin.from("clock_entries").select("id").eq("provider_message_id", message.id).maybeSingle();
       if (duplicateError) { results.push({phone,status:"error",error:duplicateError.message}); continue; }
@@ -224,13 +248,8 @@ export default {
       else {
         const { data: organization } = await ctx.supabaseAdmin.from("organizations").select("time_zone")
           .eq("id", employee.organization_id).maybeSingle();
-        const confirmation = await sendCheckConfirmation(
-          message.from,
-          employee.name,
-          type,
-          timestamp,
-          organization?.time_zone ?? "America/Mexico_City",
-        );
+        const confirmation = await reply(message.from, employee, type,
+          checkConfirmation(employee.name, type, timestamp, organization?.time_zone ?? "America/Mexico_City"));
         results.push({
           phone,
           employee: employee.name,

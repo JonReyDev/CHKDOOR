@@ -1,3 +1,4 @@
+import { checkConfirmation, commandHelp } from "../../supabase/functions/_shared/whatsapp-responses";
 import { useEffect, useRef, useState } from "react";
 import { CheckCheck, Phone, Video } from "lucide-react";
 
@@ -6,37 +7,26 @@ type ChatMessage = { id: number; from: "user" | "bot"; text: string; time: strin
 const QUICK_REPLIES = [
   { key: "entrada", label: "Entrada" },
   { key: "salida", label: "Salida" },
-  { key: "vacaciones", label: "Vacaciones" },
+  { key: "ayuda", label: "Ayuda" },
 ] as const;
 
 type ReplyKey = (typeof QUICK_REPLIES)[number]["key"];
 
+const initialNow = new Date();
+const initialTime = initialNow.toLocaleTimeString("es-MX", { timeZone: "America/Mexico_City", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
 const INITIAL_MESSAGES: ChatMessage[] = [
-  { id: 1, from: "user", text: "Entrada", time: "8:58" },
+  { id: 1, from: "user", text: "Entrada", time: initialTime },
   {
     id: 2,
     from: "bot",
-    text: "¡Hola, Mariana! Registro tu entrada a las 8:58 a. m. Tu jornada ha comenzado.",
-    time: "8:58",
+    text: checkConfirmation("Mariana", "in", initialNow.toISOString(), "America/Mexico_City"),
+    time: initialTime,
   },
 ];
 
-function botResponse(key: ReplyKey, time: string): string {
-  switch (key) {
-    case "entrada":
-      return `¡Hola, Mariana! Registro tu entrada a las ${time}. Tu jornada ha comenzado. Que tengas excelente día.`;
-    case "salida":
-      return `Salida registrada a las ${time}. Hoy laboraste 8 h 04 min (0 h extra). ¡Buen descanso!`;
-    case "vacaciones":
-      return "Tienes 12 días de vacaciones disponibles. Envíame las fechas (ej. 10/12 al 14/12) y se las mando a RH para su aprobación.";
-  }
-}
-
-function getTimes(date: Date) {
-  return {
-    short: date.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", hour12: false }),
-    long: date.toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit", hour12: true }),
-  };
+function botResponse(key: ReplyKey, timestamp: string): string {
+  return key === "ayuda" ? commandHelp : checkConfirmation("Mariana", key === "entrada" ? "in" : "out", timestamp, "America/Mexico_City");
 }
 
 /** Landing demo: a phone-styled WhatsApp chat that responds to quick replies locally. */
@@ -53,11 +43,11 @@ export default function WhatsappDemo() {
   const send = (key: ReplyKey, label: string) => {
     if (typing) return;
     const now = new Date();
-    const { short, long } = getTimes(now);
+    const short = now.toLocaleTimeString("es-MX", { timeZone: "America/Mexico_City", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
     const userId = nextId.current++;
     const botId = nextId.current++;
     const userMessage: ChatMessage = { id: userId, from: "user", text: label, time: short };
-    const response: ChatMessage = { id: botId, from: "bot", text: botResponse(key, long), time: short };
+    const response: ChatMessage = { id: botId, from: "bot", text: botResponse(key, now.toISOString()), time: short };
     setMessages((current) => [...current, userMessage].slice(-6));
     setTyping(true);
     replyTimer.current = window.setTimeout(() => {
@@ -89,7 +79,7 @@ export default function WhatsappDemo() {
 
         <div className="flex h-[360px] flex-col justify-end gap-2 overflow-hidden px-3 py-4">
           <p className="mx-auto mb-1 rounded-md bg-white/80 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[#68192F]/70">
-            Hoy
+            Demostración · datos de ejemplo
           </p>
           <div aria-live="polite" className="flex flex-col gap-2 overflow-hidden">
             {messages.map((message) => (
