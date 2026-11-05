@@ -15,7 +15,7 @@ export function immediateDeliveryRetryAllowed(errors: unknown): boolean {
 
 export function explainDeliveryFailure(errors: unknown): string {
   const code = deliveryErrorCode(errors);
-  if (code === 131049) return 'Meta limitó la entrega de esta plantilla a este destinatario (código 131049). No reintentes inmediatamente. Revisa la categoría de la plantilla en WhatsApp Manager y espera antes de volver a intentar; Meta no garantiza un plazo de desbloqueo. El empleado sigue registrado y puede enviar ENTRADA al número de asistencia.';
+  if (code === 131049) return 'Meta limitó la entrega de esta plantilla a este destinatario (código 131049). No reintentes inmediatamente. Revisa la categoría de la plantilla en WhatsApp Manager y espera antes de volver a intentar; Meta no garantiza un plazo de desbloqueo. El empleado sigue registrado; la bienvenida no es necesaria para registrar su asistencia.';
   if (code === 131042) return 'Meta rechazó la entrega por un problema de pagos de WhatsApp Business (código 131042). Revisa y configura el método de pago de esa cuenta en Meta antes de volver a intentar.';
   if (code === 131037) return 'Meta exige aprobar el nombre visible del número remitente (código 131037).';
   const first = metaErrors(errors)[0];
