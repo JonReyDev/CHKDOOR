@@ -1,0 +1,50 @@
+import { withSupabase } from 'npm:@supabase/server@1';
+import { detectIncidents, type IncidentSnapshot } from '../../../src/lib/incidents.ts';
+import { sendAttendanceMessage } from '../_shared/whatsapp-template.ts';
+
+/** Called by a scheduler with a server secret key, never from the browser. */
+export default {
+  fetch: withSupabase({ auth: 'secret:*' }, async (request, ctx) => {
+    if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+    const db = ctx.supabaseAdmin;
+    const failures: string[] = [];
+    let processed = 0;
+    for (let offset = 0; ; offset += 100) {
+      const { data: organizations, error } = await db.from('organizations').select('id').order('id').range(offset, offset + 99);
+      if (error) return Response.json({ error: 'No se pudieron consultar las empresas.' }, { status: 503 });
+      for (const org of organizations ?? []) {
+        try {
+          const { data, error: snapshotError } = await db.rpc('attendance_snapshot', { target_org: org.id });
+          if (snapshotError || !data) throw new Error('snapshot');
+          const snapshot = data as IncidentSnapshot;
+          const { desired, covered } = detectIncidents(snapshot);
+          const { error: syncError } = await db.rpc('sync_attendance_incidents', { target_org: org.id, expected_revision: snapshot.revision, desired, covered });
+          if (syncError) throw new Error('sync');
+          processed++;
+        } catch { failures.push(org.id); }
+      }
+      if (!organizations || organizations.length < 100) break;
+    }
+    // Claims are committed before contacting Meta. Ambiguous sends are never
+    // retried automatically: admins can inspect delivery and retry explicitly.
+    const { data: jobs, error: claimError } = await db.rpc('claim_incident_notifications', { batch_size: 20 });
+    if (claimError) return Response.json({ processed, error: 'No se pudo reclamar la cola de avisos.' }, { status: 503 });
+    let sent = 0;
+    let failedNotifications = 0;
+    const queue = (jobs ?? []) as Array<{ incident_id: string; organization_id: string }>;
+    for (let start = 0; start < queue.length; start += 4) {
+      await Promise.all(queue.slice(start, start + 4).map(async (job) => {
+        let state = 'failed'; let messageId: string | null = null;
+        try {
+          const response = await sendAttendanceMessage({ supabase: db, supabaseAdmin: db }, { organizationId: job.organization_id, incidentId: job.incident_id }, 'incident');
+          const result = await response.json();
+          if (response.ok && result.sent === true && typeof result.messageId === 'string') { state = 'sent'; messageId = result.messageId; sent++; }
+        } catch { /* A timeout may mean Meta accepted the request; do not resend. */ }
+        if (state === 'failed') failedNotifications++;
+        const { error } = await db.from('incident_notification_jobs').update({ state, message_id: messageId, error: state === 'failed' ? 'No se confirmó el envío. Revisa el estado antes de reintentar manualmente.' : null }).eq('incident_id', job.incident_id).eq('state', 'sending');
+        if (error) failures.push(job.organization_id);
+      }));
+    }
+    return Response.json({ processed, sent, failedNotifications, failedOrganizations: [...new Set(failures)] }, { status: failures.length ? 503 : 200 });
+  }),
+};

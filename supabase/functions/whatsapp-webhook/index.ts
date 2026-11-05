@@ -107,7 +107,7 @@ async function isValidMetaSignature(body: Uint8Array, header: string | null) {
   const signature = decodeHex(header.slice("sha256=".length));
   if (!signature) return false;
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(appSecret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
-  return crypto.subtle.verify("HMAC", key, signature, body);
+  return crypto.subtle.verify("HMAC", key, new Uint8Array(signature).buffer, new Uint8Array(body).buffer);
 }
 
 export default {

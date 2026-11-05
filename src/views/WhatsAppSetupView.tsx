@@ -36,15 +36,22 @@ export default function WhatsAppSetupView({ organizationId }: { organizationId: 
     finally { setTesting(false); }
   }
   const [copied, setCopied] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
   const [message, setMessage] = useState("Llegué");
   const [checks, setChecks] = useState<SimulatedCheck[]>([]);
   const webhookUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/whatsapp-webhook`;
   const welcomeFunctionUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/whatsapp-send-welcome`;
 
-  function copy(text: string, id: string) {
-    navigator.clipboard.writeText(text);
-    setCopied(id);
-    setTimeout(() => setCopied(null), 2000);
+  async function copy(text: string, id: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyError(null);
+      setCopied(id);
+      window.setTimeout(() => setCopied((current) => current === id ? null : current), 2000);
+    } catch {
+      setCopied(null);
+      setCopyError("No se pudo copiar. Selecciona y copia el texto manualmente.");
+    }
   }
 
   function simulateMessage() {
@@ -58,40 +65,45 @@ export default function WhatsAppSetupView({ organizationId }: { organizationId: 
     {
       icon: BookOpen,
       title: "Paso 1 — Crear app en Meta for Developers",
-      desc: "Ve a developers.facebook.com y crea una nueva Business App. Selecciona WhatsApp como producto. Meta te dará un número de teléfono de prueba.",
+      desc: "En Meta for Developers, crea una app y agrega WhatsApp como producto. La configuración de API proporciona un número de prueba y un token temporal para hacer las primeras pruebas.",
       link: { label: "Meta for Developers", url: "https://developers.facebook.com/apps" },
     },
     {
       icon: KeyRound,
       title: "Paso 2 — Configurar el token de verificación",
-      desc: "Genera un secreto aleatorio y guárdalo en Supabase > Edge Functions > Secrets como WHATSAPP_VERIFY_TOKEN; usa exactamente ese mismo valor en Meta. Si falta o no coincide, Meta no podrá verificar el callback.",
+      desc: "Genera un valor aleatorio y guárdalo en Supabase > Edge Functions > Secrets como WHATSAPP_VERIFY_TOKEN; pega exactamente el mismo valor en la verificación del webhook en Meta. Este es el token de verificación del callback, no el token de acceso de WhatsApp.",
       action: { label: "Configurar secreto", value: "WHATSAPP_VERIFY_TOKEN", id: "secret-name", isSecretName: true },
     },
     {
       icon: Webhook,
       title: "Paso 3 — Registrar el webhook en Meta",
-      desc: "En Meta for Developers, abre WhatsApp > Configuración > Webhooks. Pega la URL del callback y el mismo token de verificación; suscribe el campo messages. En Supabase > Edge Functions > Secrets agrega META_APP_SECRET (App Secret de Meta) para validar la firma de cada POST. Después suscribe la app al WABA para que Meta entregue eventos de sus números. Estos eventos confirman si los mensajes fueron enviados, entregados o fallaron.",
+      desc: "En Meta for Developers, abre WhatsApp > Configuración > Webhooks. Pega la URL del callback y el mismo token de verificación; suscribe el campo messages. En Supabase > Edge Functions > Secrets agrega META_APP_SECRET (App Secret de Meta) para validar la firma de cada POST. También suscribe la app a la cuenta de WhatsApp para recibir mensajes y estados de entrega (enviado, entregado o fallido).",
       action: { label: "Copiar URL del webhook", value: webhookUrl, id: "url" },
     },
     {
       icon: Smartphone,
       title: "Paso 4 — Probar con número de prueba",
-      desc: "Meta incluye números de prueba. Agrega el número del empleado al sistema con el formato completo (código de país + número). Cuando el webhook esté verificado y la app suscrita al WABA, envía un mensaje al número de Meta y revisa que se registre la checada.",
+      desc: "Meta incluye un número de prueba y una lista de destinatarios permitidos en la configuración de API. Agrega ahí el número de prueba que controlarás y registra también al empleado en CHKDOOR con su código de país. Cuando el webhook esté verificado y la app suscrita a la cuenta de WhatsApp, envía ENTRADA o SALIDA al número de prueba y confirma el registro en el panel.",
     },
     {
       icon: Zap,
       title: "Paso 5 — Registrar el número de producción",
-      desc: "En Meta Business Suite, completa la verificación del negocio y abre WhatsApp Manager > Números de teléfono para agregar el número. Debe poder recibir un SMS o una llamada para confirmar el código. Si el número ya está activo en WhatsApp o WhatsApp Business, primero tendrás que migrarlo o liberarlo. Al terminar, copia el Phone Number ID y configura WHATSAPP_PHONE_NUMBER_ID y un token de acceso de producción como secretos de Supabase; no los pegues en el código ni los compartas.",
+      desc: "En WhatsApp Manager, agrega el número que usarás y verifícalo mediante SMS o llamada. Si ya está activo en WhatsApp o WhatsApp Business, completa la migración que Meta solicite. Copia el Phone Number ID (no el número de teléfono) y configura WHATSAPP_PHONE_NUMBER_ID y WHATSAPP_ACCESS_TOKEN en los secretos de Supabase. Después, usa aquí «Registrar número en Cloud API» con el PIN de verificación en dos pasos de seis dígitos. Mantén los tokens solo en Supabase; no los pegues en el código ni los compartas.",
       link: { label: "Documentación Meta", url: "https://developers.facebook.com/docs/whatsapp/cloud-api/get-started" },
     },
     {
       icon: Send,
       title: "Paso 6 — Crear y enviar las plantillas a revisión",
-      desc: "En WhatsApp Manager > Herramientas de la cuenta > Plantillas de mensajes, crea las plantillas en español de México (es_MX) y selecciona Utilidad si está disponible. Usa los nombres chkdoor_bienvenida y chkdoor_incidencia; para incidencia, el cuerpo puede ser: «Hola {{1}}, detectamos la incidencia {{2}} en tu asistencia. Horario programado: {{3}}.» Meta decide la categoría y la aprobación; el envío real funcionará hasta que aparezcan aprobadas.",
+      desc: "Las plantillas deben estar aprobadas en la misma cuenta de WhatsApp que usa el número remitente. Con variables posicionales, la bienvenida chkdoor_bienvenida usa {{1}} para el nombre; la incidencia chkdoor_incidencia usa {{1}} nombre, {{2}} tipo y {{3}} hora programada. Para incidencia, copia este cuerpo: «Hola {{1}}, detectamos la incidencia {{2}} en tu asistencia. Tu horario estaba programado para las {{3}}; revisa los detalles en la app.» Deja texto después de {{3}}. Si la plantilla usa variables con nombre, configura WHATSAPP_WELCOME_TEMPLATE_PARAMETER_NAMES o WHATSAPP_INCIDENT_TEMPLATE_PARAMETER_NAMES con los nombres exactos, sin llaves y separados por comas en el orden de los valores. Configura el idioma como es_MX y la categoría como Utilidad; Meta determina la categoría final y el estado de aprobación.",
       action: {
         label: "Copiar plantilla de bienvenida",
         value: "Hola {{1}}, tu registro en CHKDor está listo. Puedes enviar un mensaje a este número para registrar tu asistencia.",
         id: "welcome-template",
+      },
+      secondAction: {
+        label: "Copiar plantilla de incidencia",
+        value: "Hola {{1}}, detectamos la incidencia {{2}} en tu asistencia. Tu horario estaba programado para las {{3}}; revisa los detalles en la app.",
+        id: "incident-template",
       },
       link: { label: "Guía de plantillas de Meta", url: "https://developers.facebook.com/docs/whatsapp/message-templates/" },
     },
@@ -137,8 +149,8 @@ export default function WhatsAppSetupView({ organizationId }: { organizationId: 
             <h2 className="font-semibold text-gray-900">Bienvenida automática al dar de alta</h2>
             <p className="mt-1 text-sm leading-relaxed text-gray-600">El administrador crea al empleado y la app manda su nombre y número a la función protegida; las credenciales de Meta nunca están en el navegador.</p>
             <div className="mt-3 rounded-xl bg-gray-50 p-3 text-sm text-gray-600"><p><strong>Función de envío:</strong> <code className="break-all text-xs">{welcomeFunctionUrl}</code></p><p className="mt-2">Configura estos secretos en Supabase Functions: <code>WHATSAPP_ACCESS_TOKEN</code>, <code>WHATSAPP_PHONE_NUMBER_ID</code>, <code>WHATSAPP_WELCOME_TEMPLATE</code> (por defecto <code>chkdoor_bienvenida</code>), <code>WHATSAPP_INCIDENT_TEMPLATE</code> (por defecto <code>chkdoor_incidencia</code>) y <code>WHATSAPP_TEMPLATE_LANGUAGE</code> (por defecto <code>es_MX</code>).</p></div>
-            <p className="mt-3 text-xs text-amber-800">Meta debe aprobar la plantilla de bienvenida con un parámetro de nombre en el cuerpo. Configura WHATSAPP_WELCOME_TEMPLATE_LANGUAGE si la plantilla usa otro idioma; por defecto se usa es_MX. Sin los secretos y la plantilla activa, el alta se guarda y la pantalla indica que la bienvenida está pendiente.</p>
-            <p className="mt-2 text-xs text-gray-500">Los avisos de incidencias usan una plantilla aprobada con tres parámetros de cuerpo: nombre del empleado, tipo de incidencia y fecha/hora esperada. Su nombre e idioma se configuran con WHATSAPP_INCIDENT_TEMPLATE y WHATSAPP_TEMPLATE_LANGUAGE.</p>
+            <p className="mt-3 text-xs text-amber-800">La bienvenida usa el nombre del empleado. Para una variable posicional usa <code>{"{{1}}"}</code>; para una variable con nombre, configura <code>WHATSAPP_WELCOME_TEMPLATE_PARAMETER_NAMES</code> con el nombre exacto aprobado por Meta, sin llaves. Solo se envía cuando Meta aprueba la plantilla. Su idioma se configura con WHATSAPP_WELCOME_TEMPLATE_LANGUAGE; si no está definido, usa WHATSAPP_TEMPLATE_LANGUAGE o es_MX. Sin los secretos y una plantilla aprobada, el alta del empleado se guarda y la pantalla indica que la bienvenida está pendiente.</p>
+            <p className="mt-2 text-xs text-gray-500">El aviso de incidencia usa chkdoor_incidencia con tres variables posicionales: nombre, tipo de incidencia y hora programada. Configura WHATSAPP_INCIDENT_TEMPLATE y WHATSAPP_TEMPLATE_LANGUAGE (es_MX). La plantilla debe estar aprobada en la cuenta asociada con WHATSAPP_PHONE_NUMBER_ID.</p>
           </div>
         </div>
       </section>
@@ -200,10 +212,28 @@ export default function WhatsAppSetupView({ organizationId }: { organizationId: 
                       <div className="mt-3 flex items-center gap-2 bg-gray-50 rounded-xl px-3.5 py-2.5">
                         <code className="text-xs text-gray-700 flex-1 truncate font-mono">{step.action.value}</code>
                         <button
+                          type="button"
                           onClick={() => copy(step.action!.value, step.action!.id)}
+                          aria-label={step.action.label}
                           className="text-teal-600 hover:text-teal-700 p-1 rounded-lg hover:bg-teal-50 transition-colors shrink-0"
                         >
                           {copied === step.action.id ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    )}
+
+                    {copyError && (step.action || ("secondAction" in step && step.secondAction)) && <p role="status" className="mt-2 text-xs text-amber-700">{copyError}</p>}
+
+                    {"secondAction" in step && step.secondAction && (
+                      <div className="mt-2 flex items-center gap-2 rounded-xl bg-gray-50 px-3.5 py-2.5">
+                        <code className="flex-1 truncate font-mono text-xs text-gray-700">{step.secondAction.value}</code>
+                        <button
+                          type="button"
+                          onClick={() => copy(step.secondAction!.value, step.secondAction!.id)}
+                          aria-label={step.secondAction.label}
+                          className="shrink-0 rounded-lg p-1 text-teal-600 transition-colors hover:bg-teal-50 hover:text-teal-700"
+                        >
+                          {copied === step.secondAction.id ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                         </button>
                       </div>
                     )}

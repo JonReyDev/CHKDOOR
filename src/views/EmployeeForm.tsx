@@ -7,7 +7,15 @@ import { getFunctionErrorMessage, supabase, type Employee } from "@/lib/supabase
 import { isValidMexicanPhone, normalizePhoneNumber } from "@/lib/utils";
 
 type Contact = { nombre: string; parentesco: string; telefono: string; correo: string };
-type Asset = { tipo: string; marca: string; serie: string; fecha: string };
+type Asset = {
+  tipo: string;
+  marca: string;
+  serie: string;
+  fecha: string;
+  fechaRecepcion?: string;
+  observacionesEntrega?: string;
+  observacionesRecepcion?: string;
+};
 type CustomField = { nombre: string; tipo: "Texto" | "Número" | "Fecha"; valor: string };
 
 interface EmployeeFormDetails {
@@ -266,12 +274,6 @@ export default function EmployeeForm({
 
   async function deactivateEmployee() {
     if (!employee) return;
-    if (employee.active) {
-      const { data: lastEntry, error: entryError } = await supabase.from("clock_entries").select("type")
-        .eq("organization_id", organizationId).eq("employee_id", employee.id).order("timestamp", { ascending: false }).limit(1).maybeSingle();
-      if (entryError) throw new Error(`No se pudo confirmar que no haya una jornada abierta: ${entryError.message}`);
-      if (lastEntry?.type === "in") throw new Error("No se puede dar de baja: el empleado tiene una jornada abierta. Registra su salida primero.");
-    }
     const { error: updateError } = await supabase.from("employees").update({ active: false })
       .eq("id", employee.id).eq("organization_id", organizationId);
     if (updateError) throw new Error(updateError.message);
@@ -411,7 +413,7 @@ export default function EmployeeForm({
     list: K,
     title: string,
     subtitle: string,
-    fields: readonly { key: keyof EmployeeFormDetails[K][number]; label: string; type?: string; options?: readonly string[] }[],
+    fields: readonly { key: keyof EmployeeFormDetails[K][number]; label: string; type?: string; options?: readonly string[]; placeholder?: string }[],
     emptyText: string,
   ) {
     const items = details[list];
@@ -422,7 +424,7 @@ export default function EmployeeForm({
     };
     const addItem = () => {
       const item = list === "contactosEmergencia" ? { nombre: "", parentesco: "", telefono: "", correo: "" }
-        : list === "activos" ? { tipo: "", marca: "", serie: "", fecha: "" }
+        : list === "activos" ? { tipo: "", marca: "", serie: "", fecha: "", fechaRecepcion: "", observacionesEntrega: "", observacionesRecepcion: "" }
           : { nombre: "", tipo: "Texto" as const, valor: "" };
       setDetails((current) => ({ ...current, [list]: [...current[list], item] }));
     };
@@ -442,6 +444,11 @@ export default function EmployeeForm({
           <div className="grid gap-3 sm:grid-cols-2">
             {fields.map((field) => {
               const value = String((item as Record<string, string>)[String(field.key)] ?? "");
+              if (field.type === "textarea") return <label key={String(field.key)} className="block min-w-0 text-sm font-medium text-gray-700 sm:col-span-2">
+                <span className="mb-1.5 block">{field.label}</span>
+                <textarea rows={3} maxLength={2000} value={value} onChange={(event) => updateItem(list, index, field.key, event.target.value)} placeholder={field.placeholder} className="w-full resize-y rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-900 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20" />
+                <span className="mt-1 block text-xs font-normal text-gray-500">Opcional · Máximo 2,000 caracteres.</span>
+              </label>;
               return field.options
                 ? <SelectField key={String(field.key)} label={field.label} value={value} onChange={(next) => updateItem(list, index, field.key, next)} options={field.options} />
                 : <Field key={String(field.key)} label={field.label} type={field.type ?? "text"} value={value} onChange={(next) => updateItem(list, index, field.key, next)} />;
@@ -463,11 +470,14 @@ export default function EmployeeForm({
         { key: "telefono", label: "Teléfono", type: "tel" },
         { key: "correo", label: "Correo", type: "email" },
       ], "Aún no hay contactos de emergencia.");
-      case 3: return renderRepeatingSection("activos", "Activos asignados", "Equipo y artículos entregados al empleado.", [
+      case 3: return renderRepeatingSection("activos", "Activos asignados", "Registra las condiciones al entregar el equipo al empleado y al recibirlo de vuelta. Deja la recepción pendiente hasta su devolución.", [
         { key: "tipo", label: "Tipo (laptop, celular…)" },
         { key: "marca", label: "Marca / modelo" },
         { key: "serie", label: "Número de serie" },
         { key: "fecha", label: "Fecha de entrega", type: "date" },
+        { key: "observacionesEntrega", label: "Condiciones de entrega al empleado", type: "textarea", placeholder: "Ej. Laptop funcionando, rayón en la tapa y cargador incluido." },
+        { key: "fechaRecepcion", label: "Fecha de recepción / devolución", type: "date" },
+        { key: "observacionesRecepcion", label: "Condiciones de recepción / devolución", type: "textarea", placeholder: "Ej. Se recibe funcionando, con desgaste en el teclado y sin cargador." },
       ], "Aún no hay activos asignados.");
       default: return renderRepeatingSection("camposPersonalizados", "Campos personalizados", "Agrega datos adicionales de acuerdo con tu operación.", [
         { key: "nombre", label: "Nombre del campo" },
@@ -478,7 +488,7 @@ export default function EmployeeForm({
   }
 
   return (
-      <section aria-labelledby="employee-form-title" className="my-auto w-full max-w-5xl overflow-hidden rounded-3xl border border-white/70 bg-[#fffaf8] shadow-2xl shadow-[#68192F]/20" onClick={(event) => event.stopPropagation()}>
+      <section aria-labelledby="employee-form-title" className="my-auto w-full max-w-5xl overflow-hidden rounded-3xl border border-white/70 bg-[#f3f1ec] shadow-2xl shadow-black/10" onClick={(event) => event.stopPropagation()}>
         <header className="flex items-start justify-between gap-4 border-b border-gray-200/80 bg-white px-6 py-5 sm:px-8">
           <div className="flex items-start gap-4">
             <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-teal-50 text-teal-700">

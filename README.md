@@ -45,3 +45,28 @@ Las reglas de jornada se documentan en `docs/JORNADAS.md`. Subir el código a Gi
 En Configuración, el propietario puede archivar, restaurar o eliminar una empresa confirmando su nombre exacto. Las archivadas se excluyen de «Todas las empresas» y permanecen disponibles individualmente en el selector; archivar organiza la vista, no suspende la recepción de asistencia por WhatsApp. El borrado solo permite empresas sin datos operativos ni historial, y conserva las restricciones de claves foráneas.
 
 Antes de publicar esta interfaz, aplica `supabase/migrations/20261029190000_company_lifecycle.sql`, `supabase/migrations/20261029193000_allow_empty_company_schedule_cleanup.sql` y `supabase/migrations/20261029194000_cleanup_unused_schedule_snapshots.sql`. La prueba `tests/company-lifecycle.sql` se ejecuta dentro de una transacción que se revierte, después de aplicar las migraciones, en una base de pruebas.
+
+## Incidencias automáticas y protección de bajas
+
+Aplica la migración `supabase/migrations/20261105120000_attendance_processing.sql` y despliega las funciones `attendance-maintenance`, `whatsapp-send-welcome` y `whatsapp-webhook`. La protección de bajas se ejecuta en la base para todas las rutas: una pausa no cierra una jornada; las simulaciones y los movimientos anulados no cuentan como movimientos efectivos.
+
+La pantalla de Incidencias consulta el historial con paginación. La detección se ejecuta en `attendance-maintenance`, sin depender de un navegador abierto. El workflow `.github/workflows/attendance-maintenance.yml` la invoca cada cinco minutos y admite ejecución manual. Configura en los secretos de GitHub Actions:
+
+- `SUPABASE_URL`: URL del proyecto.
+- `SUPABASE_SECRET_KEY`: clave de servidor `sb_secret_…`, reconocida por `@supabase/server` en `SUPABASE_SECRET_KEYS`. Nunca uses una variable `VITE_` para ella.
+
+Las variables y plantillas de WhatsApp siguen configurándose en Supabase. El workflow solo llama a una función ya desplegada; no aplica migraciones ni despliega código. GitHub puede retrasar las ejecuciones programadas. Si se necesita una frecuencia garantizada, invoca el mismo endpoint desde el programador de infraestructura con el encabezado `apikey` y la misma clave.
+
+La detección reconcilia los últimos 14 días y resuelve también los retardos automáticos que dejaron de corresponder tras una corrección. Conserva las decisiones manuales. Los avisos nuevos se encolan solo si la hora programada está dentro de las últimas 24 horas; las reparaciones históricas no envían una ráfaga de mensajes antiguos. Cada aviso se reclama una sola vez antes de contactar a Meta. Si hay un timeout o un resultado ambiguo, no se reenvía automáticamente: revisa la entrega y usa el reintento manual de la incidencia cuando corresponda. Los trabajos `sending` sin finalizar requieren esa misma revisión. El proceso mantiene la recepción de empresas archivadas, conforme al comportamiento documentado arriba.
+
+Las migraciones históricas duplicadas conservan su identificador como archivos sin operaciones; las definiciones canónicas anteriores se ejecutan en una instalación limpia. La migración nueva elimina además cualquier política `anon_*` residual de las tablas antiguas. No borres versiones del historial de una base existente para aplicar estos cambios.
+
+## Recuperación de contraseña
+
+El formulario de acceso incluye «Olvidé mi contraseña» y la ruta `/reset-password` permite establecer la nueva contraseña desde el enlace enviado por Supabase. Agrega `https://TU-DOMINIO/reset-password` a las URLs de redirección permitidas en Supabase Auth, y la URL local equivalente durante desarrollo. El formulario informa si el enlace no es válido o caducó.
+
+## Pruebas de base de datos
+
+`npm run test:db` crea un clúster PostgreSQL local desechable, reproduce todas las migraciones y ejecuta las pruebas SQL de integridad, ciclo de vida de empresas y procesamiento de incidencias. Nunca lee `.env` ni se conecta a una base existente. Requiere `initdb`, `pg_ctl`, `psql` y la extensión `pgcrypto`; si no están en PATH, define `POSTGRES_BIN` con la carpeta `bin` de PostgreSQL. El bootstrap simula los roles y la identidad de Supabase; la pasarela Auth y Meta se validan por separado en el entorno desplegado.
+
+El lint de la raíz se limita al proyecto CHKDOOR: excluye los proyectos independientes `Fotonary/`, `repara-ya/` y los artefactos `output/`. Cada aplicación anidada conserva sus propias comprobaciones.

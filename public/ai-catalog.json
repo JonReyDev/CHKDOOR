@@ -1,0 +1,41 @@
+{
+  "$schema": "https://raw.githubusercontent.com/ards-project/ard-spec/main/spec/schemas/ard-entry.schema.json#/$defs/ArdManifest",
+  "entries": [
+    {
+      "@context": "https://agenticresourcediscovery.org/context/v1",
+      "identifier": "urn:air:chkdor.web.app:public:service-overview",
+      "displayName": "CHKDor · Reloj checador por WhatsApp",
+      "type": "text/html",
+      "url": "https://chkdor.web.app/",
+      "description": "Información pública sobre registro de asistencia, horarios, entradas, salidas e incidencias para empresas. El panel requiere autenticación y no se ofrece como API pública.",
+      "representativeQueries": [
+        "¿Qué es CHKDor y cómo funciona su reloj checador por WhatsApp?",
+        "¿Cómo puede una empresa organizar los registros de asistencia con CHKDor?"
+      ]
+    },
+    {
+      "@context": "https://agenticresourcediscovery.org/context/v1",
+      "identifier": "urn:air:chkdor.web.app:public:llm-overview",
+      "displayName": "CHKDor · Guía de contenido público",
+      "type": "text/plain",
+      "url": "https://chkdor.web.app/llms.txt",
+      "description": "Resumen y enlaces a la documentación pública de CHKDor. No incluye datos de empresas o empleados.",
+      "representativeQueries": [
+        "¿Dónde puedo encontrar un resumen de CHKDor para agentes de IA?",
+        "¿Cuáles son las páginas públicas de CHKDor?"
+      ]
+    },
+    {
+      "@context": "https://agenticresourcediscovery.org/context/v1",
+      "identifier": "urn:air:chkdor.web.app:public:privacy",
+      "displayName": "CHKDor · Aviso de privacidad",
+      "type": "text/html",
+      "url": "https://chkdor.web.app/privacy/",
+      "description": "Información publicada sobre el tratamiento de datos y las vías de contacto para consultas de privacidad.",
+      "representativeQueries": [
+        "¿Qué información publica CHKDor sobre el tratamiento de datos personales?",
+        "¿Cómo puedo consultar el aviso de privacidad de CHKDor?"
+      ]
+    }
+  ]
+}

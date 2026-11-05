@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import ts from 'typescript';
 import vm from 'node:vm';
 
-function setup() {
+function setup(env = {}, metaPayload = { messages: [{ id: "wamid.outbound" }] }) {
   const rows = [];
   const sends = [];
   const query = (table) => ({
@@ -23,6 +23,8 @@ function setup() {
     .replace('import { withSupabase } from "npm:@supabase/server@1";', 'const withSupabase = (_config, handler) => handler;')
     .replace('export default {', 'globalThis.app = {');
   source = source.replace(/^import .* from "\.\.\/\.\.\/\.\.\/src\/lib\/utils\.ts";\r?\n/m, "");
+ const shared = readFileSync(new URL('../supabase/functions/_shared/whatsapp-template.ts', import.meta.url), 'utf8').replace(/^import .*;\r?\n/gm, '').replace('export async function', 'async function').replace('const json =', 'const templateJson =').replace(/(?<!\.)\bjson\(/g, 'templateJson(');
+ source = shared + '\n' + source.replace(/^import .*whatsapp-template.*;\r?\n/m, '');
  source = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
   const context = vm.createContext({isValidMexicanPhone, normalizePhoneNumber,
     Request,
@@ -32,8 +34,9 @@ function setup() {
     Deno: { env: { get(name) { return {
       WHATSAPP_ACCESS_TOKEN: 'server-token',
       WHATSAPP_PHONE_NUMBER_ID: 'configured-number',
+      ...env,
     }[name]; } } },
-    fetch: async (url, options) => { sends.push({ url, body: JSON.parse(options.body) }); return Response.json({ messages: [{ id: 'wamid.outbound' }] }); },
+    fetch: async (url, options) => { sends.push({ url, body: JSON.parse(options.body) }); return Response.json(metaPayload); },
   });
   vm.runInContext(source, context);
   const supabase = { from: query };
@@ -72,4 +75,69 @@ test('welcome uses the configured sender and approved-template structure with em
  assert.equal(app.sends[0].body.template.name,'chkdoor_bienvenida');
  assert.equal(app.sends[0].body.template.language.code,'es_MX');
  assert.equal(app.sends[0].body.template.components[0].parameters[0].text,'Junito Perez');
+});
+
+
+test('named welcome includes the exact configured parameter name', async () => {
+  const app = setup({ WHATSAPP_WELCOME_TEMPLATE_PARAMETER_NAMES: 'nombre_empleado' });
+  assert.equal((await app.run()).status, 200);
+  assert.deepEqual(app.sends[0].body.template.components[0].parameters, [
+    { type: 'text', text: 'Junito Perez', parameter_name: 'nombre_empleado' },
+  ]);
+});
+
+test('positional welcome omits parameter_name', async () => {
+  const app = setup();
+  await app.run();
+  assert.equal('parameter_name' in app.sends[0].body.template.components[0].parameters[0], false);
+});
+
+for (const names of ['', 'nombre,', 'nombre,apellido', '{{nombre}}']) {
+  test(`invalid template parameter configuration blocks sending: ${JSON.stringify(names)}`, async () => {
+    const app = setup({ WHATSAPP_WELCOME_TEMPLATE_PARAMETER_NAMES: names });
+    assert.equal((await app.run()).status, 503);
+    assert.equal(app.sends.length, 0);
+    assert.equal(app.rows.length, 0);
+  });
+}
+
+
+test('header-only named welcome sends employee name in header and omits body', async () => {
+  const app = setup({
+    WHATSAPP_WELCOME_TEMPLATE_HEADER_PARAMETER_NAME: 'name',
+    WHATSAPP_WELCOME_TEMPLATE_PARAMETER_NAMES: '',
+  });
+  assert.equal((await app.run()).status, 200);
+  assert.deepEqual(app.sends[0].body.template.components, [
+    { type: 'header', parameters: [{ type: 'text', text: 'Junito Perez', parameter_name: 'name' }] },
+  ]);
+});
+
+test('welcome can supply both named header and named body', async () => {
+  const app = setup({
+    WHATSAPP_WELCOME_TEMPLATE_HEADER_PARAMETER_NAME: 'name',
+    WHATSAPP_WELCOME_TEMPLATE_PARAMETER_NAMES: 'name',
+  });
+  assert.equal((await app.run()).status, 200);
+  const components = app.sends[0].body.template.components;
+  assert.equal(components.length, 2);
+  assert.equal(components[0].type, 'header');
+  assert.equal(components[0].parameters[0].parameter_name, 'name');
+  assert.equal(components[1].type, 'body');
+  assert.equal(components[1].parameters[0].parameter_name, 'name');
+});
+
+test('invalid header variable blocks sending', async () => {
+  const app = setup({ WHATSAPP_WELCOME_TEMPLATE_HEADER_PARAMETER_NAME: '{{name}}' });
+  assert.equal((await app.run()).status, 503);
+  assert.equal(app.sends.length, 0);
+});
+
+
+test('template acceptance without a provider ID is never reported as sent', async () => {
+  const app = setup({}, {});
+  const response = await app.run();
+  assert.equal(response.status, 502);
+  assert.equal((await response.json()).sent, false);
+  assert.equal(app.rows.length, 0);
 });

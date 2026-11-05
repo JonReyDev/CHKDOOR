@@ -2,3 +2,6 @@
 verify_jwt = false
 
 [functions.whatsapp-send-welcome]
+
+[functions.attendance-maintenance]
+verify_jwt = false

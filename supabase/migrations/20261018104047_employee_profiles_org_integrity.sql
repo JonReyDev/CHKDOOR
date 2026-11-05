@@ -1,2 +1,3 @@
-alter table public.employees add constraint employees_id_organization_unique unique (id, organization_id);
-alter table public.employee_profiles add constraint employee_profiles_employee_organization_fkey foreign key (employee_id, organization_id) references public.employees (id, organization_id) on delete cascade;;
+-- Historical duplicate of 20261018104041_employee_profiles_org_integrity.sql.
+-- Keep this version as a no-op so existing migration ledgers stay compatible.
+-- The canonical migration runs first during a clean replay.

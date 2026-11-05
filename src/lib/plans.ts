@@ -14,9 +14,9 @@ export const PLANS = [
     note: "MXN por colaborador / mes",
     items: [
       "Todo lo de Básico",
-      "Horas extra LFT y reporte ISR",
-      "Buzón de solicitudes",
-      "Exportación CSV, Excel y PDF",
+      "Cálculo y revisión de horas extra",
+      "Incidencias y revisión de jornadas",
+      "Exportación de reportes CSV",
     ],
     featured: true,
   },

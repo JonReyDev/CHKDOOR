@@ -1,8 +1,9 @@
+import BrandLogo from "@/components/BrandLogo";
 export default function PrivacyPolicyView() {
   return (
     <main className="min-h-screen bg-gray-50 px-5 py-12 text-gray-800">
       <article className="mx-auto max-w-3xl rounded-2xl bg-white p-7 shadow-sm sm:p-10">
-        <a href="/" aria-label="CHKDor, inicio"><img src="/brand/chkdor-logo.png" alt="CHKDor · Tu jornada comienza aquí" className="mb-5 h-auto w-56 rounded-lg object-contain" /></a>
+        <a href="/" aria-label="CHKDor, inicio"><BrandLogo /></a>
         <h1 className="mt-3 text-3xl font-bold text-gray-950">Aviso de privacidad</h1>
         <p className="mt-2 text-sm text-gray-500">Última actualización: 19 de octubre de 2026</p>
 

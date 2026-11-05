@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { animate, createScope, stagger } from "animejs";
 
 /** Reveal visible elements once, without hiding content before JavaScript runs. */
-export function useReveal(selector: string, ready = true) {
+export function useReveal(selector: string, ready = true, revision?: string) {
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -17,7 +17,7 @@ export function useReveal(selector: string, ready = true) {
     };
     const start = () => {
       stop();
-      if (motion.matches) return;
+      if (motion.matches || document.documentElement.dataset.startupPending) return;
       observer = new IntersectionObserver((entries) => {
         const visible = entries.filter((entry) => entry.isIntersecting);
         if (!visible.length) return;
@@ -37,11 +37,13 @@ export function useReveal(selector: string, ready = true) {
 
     start();
     motion.addEventListener("change", start);
+    window.addEventListener("chkdor:ready", start);
     return () => {
       motion.removeEventListener("change", start);
+      window.removeEventListener("chkdor:ready", start);
       stop();
     };
-  }, [selector, ready]);
+  }, [selector, ready, revision]);
 
   return root;
 }

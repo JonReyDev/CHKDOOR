@@ -1,5 +1,7 @@
+import SpotlightCard from "@/components/react-bits/SpotlightCard";
+import AnimatedMetric from "@/components/AnimatedMetric";
 import { useCallback, useEffect, useState } from "react";
-import { supabase, type Employee, type ClockEntry } from "@/lib/supabase";
+import { supabase, type Employee, type ClockEntry, type AttendanceIncident } from "@/lib/supabase";
 import { allRows } from "@/lib/query";
 import { calculateJourneys, dateAt, offsetDate, weekStart, scheduleFor, type Schedule, type Assignment, type Journey } from "@/lib/jornada";
 import { zonedDateTime } from "@/lib/utils";
@@ -40,22 +42,29 @@ export default function DashboardView({ organizationId, timeZone, onViewRecords,
       const day = dateAt(new Date(), timeZone);
       const start = zonedDateTime(offsetDate(weekStart(day), -1), "00:00", timeZone).toISOString();
       const end = zonedDateTime(offsetDate(day, 2), "00:00", timeZone).toISOString();
-      const [employees, entries, versions, assignments] = await Promise.all([
+      const [employees, entries, versions, assignments, approvedLeave] = await Promise.all([
         allRows<Employee>((a,b) => supabase.from("employees").select("*").eq("organization_id",organizationId).order("id").range(a,b)),
         allRows<ClockEntry>((a,b) => supabase.from("effective_clock_entries").select("*").eq("organization_id",organizationId).eq("is_demo",false).gte("timestamp",start).lt("timestamp",end).order("timestamp").order("id").range(a,b)),
         allRows<{snapshot:Schedule; effective_from:string; captured_at:string}>((a,b) => supabase.from("schedule_versions").select("snapshot,effective_from,captured_at").eq("organization_id",organizationId).lte("effective_from",day).order("id").range(a,b)),
         allRows<Assignment>((a,b) => supabase.from("employee_schedule_assignments").select("*").eq("organization_id",organizationId).order("id").range(a,b)),
+        allRows<AttendanceIncident>((a,b) => supabase.from("attendance_incidents").select("*").eq("organization_id",organizationId).eq("incident_date",day).eq("source","manual").eq("status","excused").in("incident_type",["vacation","permission","sick_leave"]).order("id").range(a,b)),
       ]);
       const schedules=versions.map((v)=>({...v.snapshot,effective_from:v.effective_from,captured_at:v.captured_at}));
       const today=calculateJourneys(entries,schedules,assignments,timeZone).filter((j)=>j.date===day);
       const active=employees.filter((e)=>e.active);
-      const present=new Set(entries.filter((e)=>e.type==='in'&&dateAt(e.timestamp,timeZone)===day).map((e)=>e.employee_id));
+      // A prior check-in only means the employee arrived; it does not mean they
+      // are still present after they have checked out. Derive current presence
+      // from the day's effective journey state instead.
+      const present=new Set(today.filter((journey)=>journey.checkIn&&!journey.checkOut).map((journey)=>journey.employeeId));
+      const arrived=new Set(today.filter((journey)=>journey.checkIn).map((journey)=>journey.employeeId));
+      const onLeave=new Set(approvedLeave.map((incident)=>incident.employee_id));
       let absent=0;let pending=false;let scheduled=false;
       for(const employee of active){
         const schedule=scheduleFor(employee.id,day,schedules,assignments);
         if(!schedule)continue;scheduled=true;
         const ready=Date.now()>zonedDateTime(day,schedule.starts_at,timeZone).getTime()+schedule.grace_minutes*60000;
-        if(!ready)pending=true;else if(!present.has(employee.id))absent++;
+        if(onLeave.has(employee.id)||arrived.has(employee.id))continue;
+        if(!ready)pending=true;else absent++;
       }
       setJourneys(today);setEmployeeNames(Object.fromEntries(employees.map((e)=>[e.id,e.name])));
       setSummary({present:active.filter((e)=>present.has(e.id)).length,absent,late:new Set(today.filter((j)=>j.late).map((j)=>j.employeeId)).size,overtime:today.reduce((sum,j)=>sum+j.overtime,0),scheduled,pending});setError('');
@@ -68,6 +77,7 @@ export default function DashboardView({ organizationId, timeZone, onViewRecords,
     const timer = window.setInterval(() => { void loadDashboard(); }, 60_000);
     const channel = supabase.channel(`dashboard-${organizationId}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "clock_entries", filter: `organization_id=eq.${organizationId}` }, () => { void loadDashboard(); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "attendance_incidents", filter: `organization_id=eq.${organizationId}` }, () => { void loadDashboard(); })
       .subscribe();
     return () => { window.clearInterval(timer); void supabase.removeChannel(channel); };
   }, [organizationId, loadDashboard]);
@@ -79,16 +89,16 @@ export default function DashboardView({ organizationId, timeZone, onViewRecords,
     { label: "Horas extras", value: formatHours(summary.overtime), detail: "Jornadas cerradas · por revisar en Reportes", icon: Clock3, color: "bg-blue-50 text-blue-700" },
   ] : [];
 
-  const rows = journeys.map((j)=>({id:j.id,name:employeeNames[j.employeeId]??'Empleado',checkIn:j.checkIn,checkOut:j.checkOut,hours:j.worked}));
+  const rows = journeys.map((j)=>({id:j.id,name:employeeNames[j.employeeId]??'Empleado',checkIn:j.checkIn,checkOut:j.checkOut,hours:j.worked,present:Boolean(j.checkIn&&!j.checkOut)}));
   const timeLabel = (timestamp: string | null) => timestamp ? new Intl.DateTimeFormat("es-MX", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(timestamp)) : "—";
 
   return <div ref={revealRoot} className="space-y-6">
     <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold text-gray-900">Resumen de hoy</h1><span className="rounded-xl bg-white px-4 py-2 text-sm font-medium text-gray-500">{new Intl.DateTimeFormat("es-MX", { timeZone, dateStyle: "medium" }).format(new Date())}</span></header>
     {error ? <div role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}<button type="button" onClick={() => void loadDashboard()} className="ml-3 underline">Reintentar</button></div> : !summary ? <p role="status" className="py-12 text-center text-gray-500">Cargando resumen…</p> : <>
       <p className="text-xs text-gray-500">Arrastra las tarjetas o usa las flechas para cambiar su orden.</p>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">{[...cards].sort((a, b) => cardOrder.indexOf(a.label) - cardOrder.indexOf(b.label)).map(({ label, value, detail, icon: Icon, color }, index) => <article key={label} data-card={label} draggable onDragStart={(event) => { setDraggedCard(label); event.dataTransfer.setData("text/plain", label); event.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => setDraggedCard(null)} onDragOver={(event) => { if (draggedCard) event.preventDefault(); }} onDrop={(event) => { event.preventDefault(); if (draggedCard) moveCard(draggedCard, index); setDraggedCard(null); }} className={`dashboard-card relative flex items-center gap-4 rounded-2xl border border-gray-100 bg-white px-5 pb-5 pt-10 shadow-sm ${draggedCard === label ? "opacity-50" : ""}`}>
-        <div className="absolute inset-x-3 top-2 flex items-center justify-between text-gray-400"><GripVertical aria-hidden="true" className="h-4 w-4 cursor-grab" /><div className="flex gap-1"><button type="button" disabled={index === 0} onClick={() => moveCard(label, index - 1)} aria-label={`Mover ${label} antes`} className="rounded p-1 hover:bg-gray-100 disabled:opacity-30"><ChevronLeft className="h-4 w-4" /></button><button type="button" disabled={index === cards.length - 1} onClick={() => moveCard(label, index + 1)} aria-label={`Mover ${label} después`} className="rounded p-1 hover:bg-gray-100 disabled:opacity-30"><ChevronRight className="h-4 w-4" /></button></div></div><span className={`grid h-14 w-14 shrink-0 place-items-center rounded-full ${color}`}><Icon className="h-7 w-7" /></span><div><h2 className="text-sm font-medium text-gray-500">{label}</h2><p className="mt-1 text-3xl font-bold text-gray-900">{value}</p></div><span className="sr-only">{detail}</span></article>)}</div>
-      <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm"><div className="flex items-center justify-between gap-3 p-6"><h2 className="text-lg font-bold text-gray-900">Registros de hoy</h2><button type="button" onClick={onViewRecords} className="text-sm font-semibold text-blue-700 hover:underline">Ver todos</button></div>{rows.length === 0 ? <p className="p-10 text-center text-sm text-gray-500">Todavía no hay entradas ni salidas registradas hoy.</p> : <div className="overflow-x-auto px-6 pb-6"><table className="w-full min-w-[540px] text-left text-sm"><thead className="bg-gray-50 text-xs text-gray-500"><tr>{["Nombre", "Entrada", "Salida", "Horas"].map((label) => <th key={label} scope="col" className="px-4 py-4 font-medium">{label}</th>)}</tr></thead><tbody className="divide-y divide-gray-100">{rows.reverse().map((row) => <tr key={row.id} className="hover:bg-gray-50"><td className="px-4 py-5 font-semibold text-gray-900"><span className={`mr-3 inline-block h-3 w-3 rounded-full ${row.checkIn && row.checkOut ? "bg-emerald-500" : "bg-amber-500"}`} aria-hidden="true" />{row.name}</td><td className="px-4 py-5 text-gray-600">{timeLabel(row.checkIn)}</td><td className="px-4 py-5 text-gray-600">{timeLabel(row.checkOut)}</td><td className="px-4 py-5 font-semibold text-gray-700">{row.hours === null ? "—" : formatHours(row.hours)}</td></tr>)}</tbody></table></div>}<p className="px-6 pb-5 text-xs text-gray-500">Horas entre entrada y salida. Las horas extras se calculan con el turno y la comida; se revisan en Reportes.</p></section>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">{[...cards].sort((a, b) => cardOrder.indexOf(a.label) - cardOrder.indexOf(b.label)).map(({ label, value, detail, icon: Icon, color }, index) => <SpotlightCard theme="light" spotlightColor="#275F98" intensity={0.25} proximity={0} key={label} data-card={label} draggable onDragStart={(event) => { setDraggedCard(label); event.dataTransfer.setData("text/plain", label); event.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => setDraggedCard(null)} onDragOver={(event) => { if (draggedCard) event.preventDefault(); }} onDrop={(event) => { event.preventDefault(); if (draggedCard) moveCard(draggedCard, index); setDraggedCard(null); }} className={`dashboard-card relative flex items-center gap-4 rounded-2xl border border-gray-100 bg-white px-5 pb-5 pt-10 shadow-sm ${draggedCard === label ? "opacity-50" : ""}`}>
+        <div className="absolute inset-x-3 top-2 flex items-center justify-between text-gray-400"><GripVertical aria-hidden="true" className="h-4 w-4 cursor-grab" /><div className="flex gap-1"><button type="button" disabled={index === 0} onClick={() => moveCard(label, index - 1)} aria-label={`Mover ${label} antes`} className="rounded p-1 hover:bg-gray-100 disabled:opacity-30"><ChevronLeft className="h-4 w-4" /></button><button type="button" disabled={index === cards.length - 1} onClick={() => moveCard(label, index + 1)} aria-label={`Mover ${label} después`} className="rounded p-1 hover:bg-gray-100 disabled:opacity-30"><ChevronRight className="h-4 w-4" /></button></div></div><span className={`grid h-14 w-14 shrink-0 place-items-center rounded-full ${color}`}><Icon className="h-7 w-7" /></span><div><h2 className="text-sm font-medium text-gray-500">{label}</h2><p className="mt-1 text-3xl font-bold text-gray-900"><AnimatedMetric value={value}/></p></div><span className="sr-only">{detail}</span></SpotlightCard>)}</div>
+      <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm"><div className="flex items-center justify-between gap-3 p-6"><h2 className="text-lg font-bold text-gray-900">Registros de hoy</h2><button type="button" onClick={onViewRecords} className="text-sm font-semibold text-blue-700 hover:underline">Ver todos</button></div>{rows.length === 0 ? <p className="p-10 text-center text-sm text-gray-500">Todavía no hay entradas ni salidas registradas hoy.</p> : <div className="overflow-x-auto px-6 pb-6"><table className="w-full min-w-[540px] text-left text-sm"><thead className="bg-gray-50 text-xs text-gray-500"><tr>{["Nombre", "Entrada", "Salida", "Horas"].map((label) => <th key={label} scope="col" className="px-4 py-4 font-medium">{label}</th>)}</tr></thead><tbody className="divide-y divide-gray-100">{rows.reverse().map((row) => <tr key={row.id} className="hover:bg-gray-50"><td className="px-4 py-5 font-semibold text-gray-900"><span className={`mr-3 inline-block h-3 w-3 rounded-full ${row.present ? "bg-emerald-500" : "bg-amber-500"}`} aria-hidden="true" />{row.name}</td><td className="px-4 py-5 text-gray-600">{timeLabel(row.checkIn)}</td><td className="px-4 py-5 text-gray-600">{timeLabel(row.checkOut)}</td><td className="px-4 py-5 font-semibold text-gray-700">{row.hours === null ? "—" : formatHours(row.hours)}</td></tr>)}</tbody></table></div>}<p className="px-6 pb-5 text-xs text-gray-500">Horas entre entrada y salida. Las horas extras se calculan con el turno y la comida; se revisan en Reportes.</p></section>
     </>}
   </div>;
 }

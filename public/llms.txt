@@ -1,0 +1,18 @@
+# CHKDor
+
+> CHKDor es una herramienta de registro de asistencia para empresas que combina un reloj checador por WhatsApp con un panel web para administrar colaboradores, horarios, entradas, salidas e incidencias.
+
+El sitio público está en español y explica el servicio y su funcionamiento. La demostración de conversación utiliza datos ficticios: no envía mensajes de WhatsApp ni guarda asistencia real. El panel de administración y la consulta de jornadas requieren autenticación; sus datos no forman parte de la información pública descrita en este archivo.
+
+## Información pública
+
+- [Inicio y descripción del servicio](https://chkdor.web.app/): Presentación de CHKDor, funciones y audiencia.
+- [Cómo funciona](https://chkdor.web.app/#como-funciona): Configuración de la empresa, conexión de WhatsApp y consulta de registros.
+- [Uso en la operación de una empresa](https://chkdor.web.app/#para-tu-empresa): Información para administración, Recursos Humanos y personal en campo.
+- [Preguntas frecuentes](https://chkdor.web.app/#preguntas): Aclaraciones sobre el registro, los horarios y la demostración.
+- [Aviso de privacidad](https://chkdor.web.app/privacy/): Información publicada sobre tratamiento de datos y contacto para consultas de privacidad.
+
+## Optional
+
+- [Mapa del sitio](https://chkdor.web.app/sitemap.xml): Relación de páginas públicas indexables.
+- [robots.txt](https://chkdor.web.app/robots.txt): Indicaciones publicadas para rastreadores.

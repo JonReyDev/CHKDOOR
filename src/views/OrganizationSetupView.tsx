@@ -1,3 +1,4 @@
+import BrandLogo from "@/components/BrandLogo";
 import { useState } from "react";
 import { LogOut, Check } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -46,7 +47,7 @@ export default function OrganizationSetupView({ initialCompanyName = "", initial
 
   return <main className="min-h-screen bg-gray-50 px-4 py-10 flex items-center justify-center">
     <section className="w-full max-w-3xl rounded-3xl border border-gray-100 bg-white p-6 shadow-sm sm:p-9">
-      <div className="mb-7 flex items-center justify-between gap-4"><img src="/brand/chkdor-logo.png" alt="CHKDor" className="h-auto w-40 rounded-lg" /><button disabled={busy} onClick={onCancel ?? onSignOut} className="inline-flex items-center gap-2 text-sm text-gray-500"><LogOut className="h-4 w-4" />{onCancel ? "Volver al panel" : "Cerrar sesión"}</button></div>
+      <div className="mb-7 flex items-center justify-between gap-4"><BrandLogo /><button disabled={busy} onClick={onCancel ?? onSignOut} className="inline-flex items-center gap-2 text-sm text-gray-500"><LogOut className="h-4 w-4" />{onCancel ? "Volver al panel" : "Cerrar sesión"}</button></div>
       <h1 className="text-2xl font-bold text-gray-900">Registra tu empresa</h1>
       <p className="mt-2 text-sm leading-6 text-gray-500">Elige tu paquete y completa tus datos. Nuestro equipo confirmará la contratación contigo.</p>
       <ol aria-label="Progreso del registro" className="my-7 grid grid-cols-3 gap-2">{["Paquete", "Empresa", "Confirmación"].map((label, index) => <li key={label} aria-current={step === index ? "step" : undefined} className={`rounded-xl px-2 py-3 text-center text-sm font-semibold ${index <= step ? "bg-teal-50 text-teal-800" : "bg-gray-50 text-gray-400"}`}>{index + 1}. {label}</li>)}</ol>
@@ -65,7 +66,7 @@ export default function OrganizationSetupView({ initialCompanyName = "", initial
         </div>}
         {step === 2 && <section className="space-y-4"><h2 className="font-semibold text-gray-900">Revisa tu solicitud</h2><dl className="grid gap-4 rounded-2xl bg-gray-50 p-5 text-sm sm:grid-cols-2">{[["Empresa", name], ["Paquete", selected.name], ["Colaboradores", count], ["Estimado mensual", estimate], ["Correo", email], ["Teléfono", phone || "Sin teléfono"], ["RFC", taxId || "Sin RFC"], ["Zona horaria", zone]].map(([label, value]) => <div key={label}><dt className="text-gray-500">{label}</dt><dd className="mt-1 break-words font-medium text-gray-900">{value}</dd></div>)}</dl><p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Tu contratación quedará pendiente de confirmación manual. Al enviar crearemos tu espacio de empresa para que puedas comenzar a configurarlo.</p></section>}
         {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-        <div className="flex justify-between gap-3 border-t border-gray-100 pt-5">{step > 0 ? <button type="button" disabled={busy} onClick={() => { setError(""); setStep(step - 1); }} className="rounded-xl border px-5 py-3 text-sm">Atrás</button> : <a href="/#precios" className="py-3 text-sm text-gray-500">Ver precios</a>}<button disabled={busy} className="rounded-xl bg-teal-600 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{busy ? "Registrando…" : step === 2 ? "Enviar solicitud y configurar empresa" : "Continuar"}</button></div>
+        <div className="flex justify-between gap-3 border-t border-gray-100 pt-5">{step > 0 ? <button type="button" disabled={busy} onClick={() => { setError(""); setStep(step - 1); }} className="rounded-xl border px-5 py-3 text-sm">Atrás</button> : <a href="/#como-funciona" className="py-3 text-sm text-gray-500">Conocer el servicio</a>}<button disabled={busy} className="rounded-xl bg-teal-600 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{busy ? "Registrando…" : step === 2 ? "Enviar solicitud y configurar empresa" : "Continuar"}</button></div>
       </form>
     </section>
   </main>;

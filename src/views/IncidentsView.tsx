@@ -1,21 +1,8 @@
 import AnimatedModal from "@/components/AnimatedModal";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { allRows } from "@/lib/query";
-import { scheduleFor, type Schedule as VersionedSchedule, type Assignment } from "@/lib/jornada";
-import { Check, X as CloseIcon, ShieldCheck, Plus, X } from "lucide-react";
-import { getFunctionErrorMessage, supabase, type AttendanceIncident, type ClockEntry, type Employee } from "@/lib/supabase";
-
-type Schedule = {
-  weekday: number;
-  starts_at: string;
-  ends_at: string;
-  grace_minutes: number;
-  active: boolean;
-  created_at: string;
-  updated_at: string;
-};
-
-type IncidentDraft = Omit<AttendanceIncident, "id" | "created_at" | "employee">;
+import { Check, X as CloseIcon, ShieldCheck, Plus, X, Send } from "lucide-react";
+import { getFunctionErrorMessage, supabase, type AttendanceIncident, type Employee } from "@/lib/supabase";
 
 const labels: Record<AttendanceIncident["incident_type"], string> = {
   late_arrival: "Retardo",
@@ -81,6 +68,7 @@ export default function IncidentsView({ organizationId, timeZone }: { organizati
   const [hasSchedule, setHasSchedule] = useState(true);
   const [statusFilter, setStatusFilter] = useState<"pending" | "approved" | "rejected" | "all">("all");
   const [saving, setSaving] = useState(false);
+  const [notificationSending, setNotificationSending] = useState<string | null>(null);
   const [notificationFeedback, setNotificationFeedback] = useState<{ incidentId: string; message: string; success: boolean } | null>(null);
   const [showManual, setShowManual] = useState(false);
   const [manualEmployeeId, setManualEmployeeId] = useState("");
@@ -94,151 +82,16 @@ export default function IncidentsView({ organizationId, timeZone }: { organizati
 
   const refresh = useCallback(async () => {
     setError("");
-    const today = dateInZone(new Date(), timeZone);
-    const fromDate = addDays(today, -13);
-    const untilDate = addDays(today, 1);
-
-    const [employeesResult, schedulesResult, entriesResult, incidentsResult, versions, assignments] = await Promise.all([
-      supabase.from("employees").select("id,name,active").eq("organization_id", organizationId).eq("active", true),
-      supabase.from("work_schedules").select("weekday,starts_at,ends_at,grace_minutes,active,created_at,updated_at").eq("organization_id", organizationId).eq("active", true).order("starts_at"),
-      supabase.from("effective_clock_entries").select("id,organization_id,employee_id,type,timestamp,source,raw_message,created_at").eq("is_demo",false).eq("organization_id", organizationId)
-        .gte("timestamp", zonedDateTime(fromDate, "00:00", timeZone).toISOString())
-        .lt("timestamp", zonedDateTime(untilDate, "00:00", timeZone).toISOString())
-        .order("timestamp", { ascending: true }),
-      supabase.from("attendance_incidents").select("*, employee:employees(id,name,phone)").eq("organization_id", organizationId)
-        .order("incident_date", { ascending: false }),
-      allRows<{snapshot:VersionedSchedule;effective_from:string;captured_at:string}>((a,b)=>supabase.from("schedule_versions").select("snapshot,effective_from,captured_at").eq("organization_id",organizationId).order("id").range(a,b)),
-      allRows<Assignment>((a,b)=>supabase.from("employee_schedule_assignments").select("*").eq("organization_id",organizationId).order("id").range(a,b)),
+    const [people, scheduleRows, rows] = await Promise.all([
+      allRows<Pick<Employee, "id" | "name" | "active">>((a,b) => supabase.from("employees").select("id,name,active").eq("organization_id", organizationId).eq("active", true).order("id").range(a,b)),
+      allRows<{ id: string }>((a,b) => supabase.from("work_schedules").select("id").eq("organization_id", organizationId).eq("active", true).order("id").range(a,b)),
+      allRows<AttendanceIncident>((a,b) => supabase.from("attendance_incidents").select("*, employee:employees(id,name,phone)").eq("organization_id", organizationId).order("incident_date", { ascending: false }).order("id").range(a,b)),
     ]);
-
-    const queryError = employeesResult.error ?? schedulesResult.error ?? entriesResult.error ?? incidentsResult.error;
-    if (queryError) {
-      setError(queryError.message);
-      setLoading(false);
-      return;
-    }
-
-    const employees = (employeesResult.data ?? []) as Pick<Employee, "id" | "name" | "active">[];
-    const schedules = (schedulesResult.data ?? []) as Schedule[];
-    const entries = (entriesResult.data ?? []) as ClockEntry[];
-    const previous = (incidentsResult.data ?? []) as AttendanceIncident[];
-    setActiveEmployees(employees);
-    setHasSchedule(schedules.length > 0);
-
-    const history = versions.map((v)=>({...v.snapshot,effective_from:v.effective_from,captured_at:v.captured_at}));
-    const desired = new Map<string, IncidentDraft>();
-    const associatedEntries = new Map<string, string | null>();
-    const keyFor = (employeeId: string, day: string, type: AttendanceIncident["incident_type"]) => `${employeeId}:${day}:${type}`;
-
-    for (let offset = 13; offset >= 0; offset -= 1) {
-      const day = addDays(today, -offset);
-      for (const employee of employees) {
-        const schedule = scheduleFor(employee.id,day,history,assignments);
-        if (!schedule) continue;
-      const effectiveDay = schedule.effective_from ?? day;
-      if (day < effectiveDay) continue;
-
-      const startsAt = zonedDateTime(day, schedule.starts_at, timeZone);
-      const endDay = schedule.ends_at.slice(0, 5) <= schedule.starts_at.slice(0, 5) ? addDays(day, 1) : day;
-      const endsAt = zonedDateTime(endDay, schedule.ends_at, timeZone);
-      const startDeadline = new Date(startsAt.getTime() + schedule.grace_minutes * 60_000);
-      const endDeadline = new Date(endsAt.getTime() + schedule.grace_minutes * 60_000);
-      const now = new Date();
-      if (now <= startDeadline) continue;
-
-        const leaveExists = previous.some((incident) => incident.source === "manual" && incident.employee_id === employee.id && incident.incident_date === day &&
-          (incident.incident_type === "vacation" || incident.incident_type === "permission" || incident.incident_type === "sick_leave") && incident.status === "excused");
-        if (leaveExists) continue;
-        const employeeEntries = entries.filter((entry) => entry.employee_id === employee.id)
-          .filter((entry) => new Date(entry.timestamp) >= new Date(startsAt.getTime() - 4 * 60 * 60_000))
-          .filter((entry) => new Date(entry.timestamp) <= new Date(endDeadline.getTime() + 18 * 60 * 60_000));
-        const checkIn = employeeEntries.find((entry) => entry.type === "in" && new Date(entry.timestamp) <= endDeadline);
-        const checkOut = checkIn ? employeeEntries.find((entry) => entry.type === "out" && new Date(entry.timestamp) > new Date(checkIn.timestamp)) : undefined;
-
-        if (!checkIn) {
-          const type = "missing_check_in" as const;
-          desired.set(keyFor(employee.id, day, type), {
-            organization_id: organizationId, employee_id: employee.id, incident_date: day,
-            incident_type: type, scheduled_at: startsAt.toISOString(), detected_at: now.toISOString(),
-            related_entry_id: null, status: "open", resolution_note: null, resolved_by: null, resolved_at: null,
-          });
-        } else if (new Date(checkIn.timestamp) > startDeadline) {
-          const type = "late_arrival" as const;
-          desired.set(keyFor(employee.id, day, type), {
-            organization_id: organizationId, employee_id: employee.id, incident_date: day,
-            incident_type: type, scheduled_at: startsAt.toISOString(), detected_at: now.toISOString(),
-            related_entry_id: checkIn.id, status: "open", resolution_note: null, resolved_by: null, resolved_at: null,
-          });
-          associatedEntries.set(keyFor(employee.id, day, type), checkIn.id);
-        }
-
-        if (checkIn && now > endDeadline && !checkOut) {
-          const type = "missing_check_out" as const;
-          desired.set(keyFor(employee.id, day, type), {
-            organization_id: organizationId, employee_id: employee.id, incident_date: day,
-            incident_type: type, scheduled_at: endsAt.toISOString(), detected_at: now.toISOString(),
-            related_entry_id: checkIn.id, status: "open", resolution_note: null, resolved_by: null, resolved_at: null,
-          });
-          associatedEntries.set(keyFor(employee.id, day, type), checkIn.id);
-        }
-      }
-    }
-
-    const previousByKey = new Map(previous.map((incident) => [keyFor(incident.employee_id, incident.incident_date, incident.incident_type), incident]));
-    const staleOpen = previous.filter((incident) => incident.source !== "manual" && incident.status === "open" && !desired.has(keyFor(incident.employee_id, incident.incident_date, incident.incident_type)));
-    for (const incident of staleOpen) {
-      if (incident.incident_type === "late_arrival") continue;
-      const originalCheckIn = incident.incident_type === "missing_check_out" && incident.related_entry_id
-        ? entries.find((entry) => entry.id === incident.related_entry_id)
-        : undefined;
-      const related = entries.find((entry) => entry.employee_id === incident.employee_id &&
-        (incident.incident_type === "missing_check_in"
-          ? entry.type === "in" && dateInZone(new Date(entry.timestamp), timeZone) === incident.incident_date
-          : entry.type === "out" && originalCheckIn !== undefined && new Date(entry.timestamp) > new Date(originalCheckIn.timestamp)));
-      if (!related) continue;
-      const update = await supabase.from("attendance_incidents").update({
-        status: "resolved", resolved_at: new Date().toISOString(), resolved_by: null,
-        related_entry_id: related.id,
-        resolution_note: `Checada capturada: ${formatAtZone(related.timestamp, timeZone)}.`,
-      }).eq("id", incident.id).eq("organization_id", organizationId).eq("status", "open");
-      if (update.error) setError(update.error.message);
-    }
-
-    const newIncidents = [...desired.entries()]
-      .filter(([key]) => !previousByKey.has(key))
-      .map(([key, draft]) => ({ ...draft, related_entry_id: associatedEntries.get(key) ?? draft.related_entry_id }));
-    if (newIncidents.length) {
-      const { data: insertedIncidents, error: upsertError } = await supabase.from("attendance_incidents").upsert(newIncidents, {
-        onConflict: "organization_id,employee_id,incident_date,incident_type", ignoreDuplicates: true,
-      }).select("id");
-      if (upsertError) setError(upsertError.message);
-      else if (insertedIncidents?.length) {
-        const outcomes = await Promise.all(insertedIncidents.map((incident) => supabase.functions.invoke("whatsapp-send-welcome", {
-          body: { action: "incident", incidentId: incident.id, organizationId },
-        })));
-        const failures = outcomes.filter(({ data, error: sendError }) => sendError || data?.sent !== true);
-        if (failures.length) {
-          const firstFailure = failures[0];
-          const details = firstFailure.error
-            ? await getFunctionErrorMessage(firstFailure.error)
-            : firstFailure.data?.error;
-          setNotificationFeedback({
-            incidentId: insertedIncidents[0].id,
-            message: `${failures.length} aviso(s) no se enviaron.${details ? ` ${details}` : " Reintenta desde cada incidencia."}`,
-            success: false,
-          });
-        }
-        else setNotificationFeedback({ incidentId: insertedIncidents[0].id, message: `${insertedIncidents.length} aviso(s) enviados a WhatsApp.`, success: true });
-      }
-    }
-
-    const { data: fresh, error: reloadError } = await supabase.from("attendance_incidents")
-      .select("*, employee:employees(id,name,phone)").eq("organization_id", organizationId)
-      .order("incident_date", { ascending: false }).order("detected_at", { ascending: false });
-    if (reloadError) setError(reloadError.message);
-    setIncidents((fresh ?? []) as AttendanceIncident[]);
+    setActiveEmployees(people);
+    setHasSchedule(scheduleRows.length > 0);
+    setIncidents(rows);
     setLoading(false);
-  }, [organizationId, timeZone]);
+  }, [organizationId]);
 
   useEffect(() => {
     void refresh().catch((e: Error)=>{setError(e.message);setLoading(false);});
@@ -329,6 +182,28 @@ export default function IncidentsView({ organizationId, timeZone }: { organizati
     setSaving(false);
   }
 
+  async function retryIncidentNotification(incident: AttendanceIncident) {
+    if (incident.status !== "open" || notificationSending) return;
+    setNotificationSending(incident.id);
+    setNotificationFeedback(null);
+    try {
+      const { data, error: sendError } = await supabase.functions.invoke("whatsapp-send-welcome", {
+        body: { action: "incident", incidentId: incident.id, organizationId },
+      });
+      const success = !sendError && data?.sent === true;
+      const message = sendError
+        ? await getFunctionErrorMessage(sendError)
+        : success
+          ? `Meta aceptó el aviso para ${incident.employee?.name ?? "el empleado"}.`
+          : data?.error ?? "Meta no confirmó el envío.";
+      setNotificationFeedback({ incidentId: incident.id, message, success });
+    } catch {
+      setNotificationFeedback({ incidentId: incident.id, message: "No se pudo confirmar el envío. Revisa el estado antes de volver a intentar.", success: false });
+    } finally {
+      setNotificationSending(null);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-6">
@@ -345,13 +220,13 @@ export default function IncidentsView({ organizationId, timeZone }: { organizati
       </div>
 
       <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white">
-        {loading ? <div className="flex h-48 items-center justify-center"><div className="h-9 w-9 animate-spin rounded-full border-b-2 border-blue-700" /></div> : visible.length === 0 ? <div className="px-5 py-14 text-center"><ShieldCheck className="mx-auto h-10 w-10 text-emerald-500" /><p className="mt-3 text-sm font-semibold text-slate-900">No hay incidencias en esta vista</p><p className="mt-1 text-xs text-slate-500">Las incidencias generadas y registradas aparecerán aquí.</p></div> : <div className="overflow-x-auto"><table className="w-full min-w-[1050px] table-fixed text-left"><thead className="border-b border-slate-200 bg-slate-50/70 text-sm font-semibold uppercase tracking-wide text-slate-500"><tr><th className="w-[11%] px-6 py-5">Fecha</th><th className="w-[16%] px-6 py-5">Empleado</th><th className="w-[10%] px-6 py-5">Tipo</th><th className="w-[29%] px-6 py-5">Descripción</th><th className="w-[14%] px-6 py-5">Estado</th><th className="w-[20%] px-6 py-5 text-right">Acción</th></tr></thead><tbody className="divide-y divide-slate-100">{visible.map((incident) => {
+        {loading ? <div className="flex h-48 items-center justify-center"><div className="h-9 w-9 animate-spin rounded-full border-b-2 border-blue-700" /></div> : visible.length === 0 ? <div className="px-5 py-14 text-center"><ShieldCheck className="mx-auto h-10 w-10 text-emerald-500" /><p className="mt-3 text-sm font-semibold text-slate-900">No hay incidencias en esta vista</p><p className="mt-1 text-xs text-slate-500">Las incidencias generadas y registradas aparecerán aquí.</p></div> : <div className="overflow-x-auto"><table className="w-full min-w-[1150px] table-fixed text-left"><thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold uppercase tracking-wide text-slate-500"><tr><th className="w-[14%] px-4 py-4">Fecha</th><th className="w-[17%] px-4 py-4">Empleado</th><th className="w-[11%] px-4 py-4">Tipo</th><th className="w-[26%] px-4 py-4">Descripción</th><th className="w-[14%] px-4 py-4">Estado</th><th className="w-[18%] px-4 py-4 text-right">Acción</th></tr></thead><tbody className="divide-y divide-slate-100">{visible.map((incident) => {
           const rejected = incident.resolution_note?.startsWith("Rechazada:") ?? false;
           const pending = incident.status === "open";
           const stateLabel = pending ? "Pendiente" : rejected ? "Rechazada" : "Aprobada";
           const stateClass = pending ? "border-violet-200 bg-violet-50 text-violet-700" : rejected ? "border-red-200 bg-red-50 text-red-700" : "border-emerald-200 bg-emerald-50 text-emerald-700";
           const description = incident.resolution_note?.replace(/^Rechazada:\s*/, "") || (incident.incident_type === "late_arrival" ? `Entrada esperada ${formatAtZone(incident.scheduled_at, timeZone)}` : incident.incident_type === "missing_check_out" ? `Salida esperada ${formatAtZone(incident.scheduled_at, timeZone)}` : "Sin descripción");
-          return <tr key={incident.id} className="align-middle text-slate-700"><td className="whitespace-nowrap px-6 py-6 text-sm capitalize">{dateLabel(incident.incident_date)}</td><td className="px-6 py-6 font-semibold text-slate-900">{incident.employee?.name ?? "Empleado"}</td><td className="px-6 py-6">{labels[incident.incident_type]}{incident.incident_type === "late_arrival" && <span className="ml-2 text-amber-500" aria-label="Retardo">⚡</span>}</td><td className="px-6 py-6 leading-6">{description}{!pending && incident.resolved_by && <span className="mt-1 block text-sm text-slate-400">Revisó: Supervisor</span>}</td><td className="px-6 py-6"><span className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-semibold uppercase tracking-wide ${stateClass}`}><span className="h-2 w-2 rounded-full bg-current" />{stateLabel}</span></td><td className="px-6 py-6 text-right">{pending ? <div className="flex items-center justify-end gap-5"><button onClick={() => void reviewIncident(incident, "approved")} disabled={saving} className="inline-flex items-center gap-2 font-semibold uppercase tracking-wide text-emerald-700 hover:text-emerald-900 disabled:opacity-50"><Check className="h-5 w-5" />Aprobar</button><button onClick={() => void reviewIncident(incident, "rejected")} disabled={saving} className="inline-flex items-center gap-2 font-semibold uppercase tracking-wide text-red-600 hover:text-red-800 disabled:opacity-50"><CloseIcon className="h-5 w-5" />Rechazar</button></div> : <span className="text-slate-400">—</span>}</td></tr>;
+          return <tr key={incident.id} className="align-middle text-sm text-slate-700"><td className="whitespace-normal px-4 py-5 text-xs capitalize leading-5">{dateLabel(incident.incident_date)}</td><td className="break-words px-4 py-5 text-sm font-semibold leading-5 text-slate-900">{incident.employee?.name ?? "Empleado"}</td><td className="break-words px-4 py-5 text-sm">{labels[incident.incident_type]}{incident.incident_type === "late_arrival" && <span className="ml-2 text-amber-500" aria-label="Retardo">⚡</span>}</td><td className="break-words px-4 py-5 text-sm leading-5">{description}{!pending && incident.resolved_by && <span className="mt-1 block text-xs text-slate-400">Revisó: Supervisor</span>}</td><td className="px-4 py-5"><span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wide ${stateClass}`}><span className="h-2 w-2 shrink-0 rounded-full bg-current" />{stateLabel}</span></td><td className="px-4 py-5 text-right">{pending ? <div className="flex flex-col items-end gap-2 text-xs"><button type="button" onClick={() => void retryIncidentNotification(incident)} disabled={saving || notificationSending !== null} className="inline-flex items-center gap-2 text-right font-semibold text-blue-700 hover:text-blue-900 disabled:opacity-50">{notificationSending === incident.id ? "Enviando…" : <><Send className="h-4 w-4 shrink-0" />Reintentar aviso</>}</button><button type="button" onClick={() => void reviewIncident(incident, "approved")} disabled={saving || notificationSending !== null} className="inline-flex items-center gap-2 font-semibold uppercase tracking-wide text-emerald-700 hover:text-emerald-900 disabled:opacity-50"><Check className="h-4 w-4 shrink-0" />Aprobar</button><button type="button" onClick={() => void reviewIncident(incident, "rejected")} disabled={saving || notificationSending !== null} className="inline-flex items-center gap-2 font-semibold uppercase tracking-wide text-red-600 hover:text-red-800 disabled:opacity-50"><CloseIcon className="h-4 w-4 shrink-0" />Rechazar</button></div> : <span className="text-slate-400">—</span>}</td></tr>;
         })}</tbody></table></div>}
       </section>
 

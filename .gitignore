@@ -33,3 +33,9 @@ http_/
 .aws/
 # Sitio generado con historial Git independiente; la aplicación vive en src/.
 /sites/
+
+.firebase/
+
+/output/
+
+/tmp/

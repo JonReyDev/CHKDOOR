@@ -1,14 +1,10 @@
 import { withSupabase } from "npm:@supabase/server@1";
-import { isValidMexicanPhone, normalizePhoneNumber } from "../../../src/lib/utils.ts";
+import { sendAttendanceMessage } from "../_shared/whatsapp-template.ts";
 
 type Input = { pin?: unknown; action?: unknown; employeeId?: unknown; incidentId?: unknown; organizationId?: unknown };
 
 function json(body: unknown, status = 200) {
   return Response.json(body, { status });
-}
-
-function normalizePhone(phone: string) {
-  return normalizePhoneNumber(phone);
 }
 
 export default {
@@ -26,6 +22,8 @@ export default {
     if (typeof input.organizationId !== "string" || (action === "welcome" ? typeof input.employeeId !== "string" : action === "incident" && typeof input.incidentId !== "string")) {
       return json({ error: "Faltan los datos de la empresa o del registro." }, 400);
     }
+
+    if (!ctx.userClaims) return json({ error: "Inicia sesión de nuevo." }, 401);
 
     const { data: membership, error: membershipError } = await ctx.supabase
       .from("organization_members")
@@ -88,115 +86,6 @@ export default {
       }
     }
 
-    const { data: organization } = await ctx.supabase.from("organizations")
-      .select("time_zone").eq("id", input.organizationId).maybeSingle();
-    const timeZone = organization?.time_zone ?? "America/Mexico_City";
-
-    let employee: { id: string; name: string; phone: string; active: boolean } | null = null;
-    let incident: { incident_type: string; incident_date: string; scheduled_at: string; status: string } | null = null;
-    if (action === "welcome") {
-      const { data, error } = await ctx.supabase.from("employees")
-        .select("id, name, phone, active").eq("id", input.employeeId).eq("organization_id", input.organizationId).single();
-      if (error || !data) return json({ error: "No se encontró el empleado en esta empresa." }, 404);
-      employee = data;
-    } else {
-      const { data, error } = await ctx.supabase.from("attendance_incidents")
-        .select("incident_type, incident_date, scheduled_at, status, employee:employees(id,name,phone,active)")
-        .eq("id", input.incidentId).eq("organization_id", input.organizationId).single();
-      if (error || !data) return json({ error: "No se encontró la incidencia en esta empresa." }, 404);
-      const linkedEmployee = Array.isArray(data.employee) ? data.employee[0] : data.employee;
-      if (!linkedEmployee) return json({ error: "La incidencia no tiene un empleado asociado." }, 404);
-      employee = linkedEmployee;
-      incident = data;
-      if (incident.status !== "open") return json({ error: "Solo se notifican incidencias pendientes." }, 400);
-    }
-    if (!employee.active) return json({ error: "El empleado está inactivo." }, 400);
-    if (!isValidMexicanPhone(employee.phone)) return json({ error: "El número de WhatsApp del empleado no es válido para México." }, 400);
-
-    const token = Deno.env.get("WHATSAPP_ACCESS_TOKEN")?.trim();
-    const phoneNumberId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID")?.trim();
-    const templateName = action === "welcome"
-      ? Deno.env.get("WHATSAPP_WELCOME_TEMPLATE") ?? "chkdoor_bienvenida"
-      : Deno.env.get("WHATSAPP_INCIDENT_TEMPLATE") ?? "chkdoor_incidencia";
-    const language = action === "welcome"
-      ? Deno.env.get("WHATSAPP_WELCOME_TEMPLATE_LANGUAGE") ?? Deno.env.get("WHATSAPP_TEMPLATE_LANGUAGE") ?? "es_MX"
-      : Deno.env.get("WHATSAPP_TEMPLATE_LANGUAGE") ?? "es_MX";
-    const graphVersion = Deno.env.get("WHATSAPP_GRAPH_API_VERSION") ?? "v23.0";
-
-    if (!token || !phoneNumberId) {
-      return json({ error: "WhatsApp aún no está conectado. Configura WHATSAPP_ACCESS_TOKEN y WHATSAPP_PHONE_NUMBER_ID en Supabase." }, 503);
-    }
-
-    const recipient = normalizePhone(employee.phone);
-    if (recipient.length < 8 || recipient.length > 15) return json({ error: "El teléfono del empleado no tiene un formato válido." }, 400);
-
-    const incidentLabels: Record<string, string> = {
-      late_arrival: "Retardo",
-      missing_check_in: "Entrada omitida",
-      missing_check_out: "Salida omitida",
-    };
-    const parameters = action === "welcome"
-      ? [{ type: "text", text: employee.name }]
-      : [
-          { type: "text", text: employee.name },
-          { type: "text", text: incidentLabels[incident!.incident_type] ?? "Incidencia de asistencia" },
-          { type: "text", text: new Date(incident!.scheduled_at).toLocaleString("es-MX", { timeZone, dateStyle: "short", timeStyle: "short" }) },
-        ];
-
-    const metaResponse = await fetch(`https://graph.facebook.com/${graphVersion}/${encodeURIComponent(phoneNumberId)}/messages`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messaging_product: "whatsapp",
-        recipient_type: "individual",
-        to: recipient,
-        type: "template",
-        template: {
-          name: templateName,
-          language: { code: language },
-          ...(templateName === "hello_world" ? {} : { components: [{ type: "body", parameters }] }),
-        },
-      }),
-    });
-
-    const payload = await metaResponse.json().catch(() => ({}));
-    if (!metaResponse.ok) {
-      const metaError = typeof payload === "object" && payload !== null && "error" in payload
-        ? (payload as { error?: { message?: string; type?: string; code?: number; error_subcode?: number; fbtrace_id?: string; error_data?: { details?: string } } }).error
-        : null;
-      const diagnostics = [
-        metaError?.code !== undefined ? `código ${metaError.code}` : null,
-        metaError?.error_subcode !== undefined ? `subcódigo ${metaError.error_subcode}` : null,
-        metaError?.type ? `tipo ${metaError.type}` : null,
-        metaError?.fbtrace_id ? `referencia ${metaError.fbtrace_id}` : null,
-        metaError?.error_data?.details ? `detalle: ${metaError.error_data.details}` : null,
-      ].filter(Boolean).join(", ");
-      return json({
-        error: metaError?.message ? `Meta rechazó el envío: ${metaError.message}${diagnostics ? ` (${diagnostics})` : ""}` : "Meta no pudo enviar el mensaje.",
-        meta: { code: metaError?.code, subcode: metaError?.error_subcode, type: metaError?.type, traceId: metaError?.fbtrace_id, details: metaError?.error_data?.details },
-      }, 502);
-    }
-
-    const messageId = typeof payload === "object" && payload !== null && "messages" in payload
-      ? (payload as { messages?: Array<{ id?: string }> }).messages?.[0]?.id
-      : undefined;
-
-    let trackingError: string | undefined;
-    if (messageId) {
-      const { error: persistError } = await ctx.supabaseAdmin.from("whatsapp_outbound_messages").upsert({
-        message_id: messageId,
-        organization_id: input.organizationId,
-        employee_id: employee.id,
-        recipient,
-        action,
-        accepted_at: new Date().toISOString(),
-      }, { onConflict: "message_id" });
-      if (persistError) {
-        console.error("whatsapp_delivery_tracking_failed", JSON.stringify({ messageId, error: persistError.message }));
-        trackingError = "No se pudo guardar el estado de entrega.";
-      }
-    } else trackingError = "Meta no devolvió un identificador para confirmar la entrega.";
-
-    return json({ sent: true, messageId, recipient, action, trackingError });
+    return sendAttendanceMessage(ctx, { ...input, organizationId: input.organizationId }, action);
   }),
 };

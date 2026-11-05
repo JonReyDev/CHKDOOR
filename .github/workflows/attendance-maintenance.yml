@@ -1,0 +1,25 @@
+name: Procesar incidencias
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: attendance-maintenance
+  cancel-in-progress: false
+jobs:
+  process:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+    steps:
+      - name: Detectar incidencias y enviar avisos pendientes
+        shell: bash
+        run: |
+          test -n "$SUPABASE_URL" && test -n "$SUPABASE_SECRET_KEY"
+          curl --fail-with-body --silent --show-error --max-time 240 \
+            --request POST "$SUPABASE_URL/functions/v1/attendance-maintenance" \
+            --header "apikey: $SUPABASE_SECRET_KEY" \
+            --header 'Content-Type: application/json' --data '{}'

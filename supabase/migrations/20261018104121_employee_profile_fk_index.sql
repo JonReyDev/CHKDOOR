@@ -1,1 +1,3 @@
-create index if not exists idx_employee_profiles_employee_org on public.employee_profiles (employee_id, organization_id);;
+-- Historical duplicate of 20261018104118_employee_profile_fk_index.sql.
+-- Keep this version as a no-op so existing migration ledgers stay compatible.
+-- The canonical migration runs first during a clean replay.
