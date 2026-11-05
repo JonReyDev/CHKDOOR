@@ -1,4 +1,5 @@
 import AnimatedModal from "@/components/AnimatedModal";
+import { explainDeliveryFailure, immediateDeliveryRetryAllowed } from "@/lib/whatsapp-delivery";
 import { useCallback, useEffect, useState } from "react";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { getFunctionErrorMessage, supabase, type Employee } from "@/lib/supabase";
@@ -191,14 +192,7 @@ export default function EmployeesView({ organizationId, employeeFlow = null }: {
       case "sent": return "WhatsApp envió el mensaje; esperando confirmación del destinatario.";
       case "delivered": return "WhatsApp confirmó la entrega al destinatario.";
       case "read": return "WhatsApp confirmó que el destinatario leyó el mensaje.";
-      case "failed": {
-        const errors = Array.isArray(welcomeFeedback.deliveryErrors) ? welcomeFeedback.deliveryErrors : [];
-        const first = errors[0];
-        const detail = first && typeof first === "object"
-          ? [("message" in first && typeof first.message === "string" ? first.message : null), ("title" in first && typeof first.title === "string" ? first.title : null), ("code" in first && typeof first.code === "number" ? `código ${first.code}` : null)].filter(Boolean).join(" — ")
-          : "";
-        return `WhatsApp no pudo entregar el mensaje.${detail ? ` ${detail}` : " Revisa el estado del mensaje en Meta."}`;
-      }
+      case "failed": return explainDeliveryFailure(welcomeFeedback.deliveryErrors);
       default: return "";
     }
   }
@@ -426,7 +420,7 @@ export default function EmployeesView({ organizationId, employeeFlow = null }: {
         Enviando bienvenida por WhatsApp a {employees.find((employee) => employee.id === sendingWelcome)?.name ?? "el empleado"}…
       </div>}
       {welcomeFeedback && <div role={welcomeFeedback.success ? "status" : "alert"} className={`rounded-xl border px-4 py-3 text-sm ${welcomeFeedback.success ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-900"}`}>
-        <div className="flex items-start justify-between gap-3"><span><strong>{welcomeFeedback.success ? "Solicitud aceptada por Meta." : "No se pudo entregar la bienvenida."}</strong> {employees.find((employee) => employee.id === welcomeFeedback.employeeId)?.name}: {welcomeFeedback.message}{deliveryMessage() && <span className="mt-1 block">{deliveryMessage()}</span>}</span>{!welcomeFeedback.success && <button type="button" onClick={() => { const employee = employees.find((item) => item.id === welcomeFeedback.employeeId); if (employee) void sendWelcome(employee); }} className="shrink-0 font-semibold underline">Reintentar</button>}</div>
+        <div className="flex items-start justify-between gap-3"><span><strong>{welcomeFeedback.success ? "Solicitud aceptada por Meta." : "No se pudo entregar la bienvenida."}</strong> {employees.find((employee) => employee.id === welcomeFeedback.employeeId)?.name}: {welcomeFeedback.message}{deliveryMessage() && <span className="mt-1 block">{deliveryMessage()}</span>}</span>{!welcomeFeedback.success && immediateDeliveryRetryAllowed(welcomeFeedback.deliveryErrors) && <button type="button" onClick={() => { const employee = employees.find((item) => item.id === welcomeFeedback.employeeId); if (employee) void sendWelcome(employee); }} className="shrink-0 font-semibold underline">Reintentar</button>}</div>
       </div>}
 
       <AnimatedModal open={showForm} onClose={() => setShowForm(false)} label="Formulario de empleado">{showForm && (
