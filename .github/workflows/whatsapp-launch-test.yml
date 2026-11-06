@@ -1,0 +1,24 @@
+name: Probar WhatsApp de lanzamiento
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: whatsapp-launch-test
+  cancel-in-progress: false
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      TEST_INPUT: ${{ secrets.WHATSAPP_LAUNCH_TEST_INPUT }}
+    steps:
+      - name: Enviar una bienvenida al contacto de prueba configurado
+        shell: bash
+        run: |
+          test -n "$SUPABASE_URL" && test -n "$SUPABASE_SECRET_KEY" && test -n "$TEST_INPUT"
+          curl --fail-with-body --silent --show-error --max-time 45 \
+            --request POST "$SUPABASE_URL/functions/v1/whatsapp-launch-test" \
+            --header "apikey: $SUPABASE_SECRET_KEY" \
+            --header 'Content-Type: application/json' --data "$TEST_INPUT"
