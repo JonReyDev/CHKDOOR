@@ -5,3 +5,17 @@ verify_jwt = false
 
 [functions.attendance-maintenance]
 verify_jwt = false
+
+[functions.billing-checkout]
+
+[functions.billing-webhook]
+verify_jwt = false
+
+[functions.billing-maintenance]
+verify_jwt = false
+
+[functions.launch-readiness]
+verify_jwt = false
+
+[functions.whatsapp-launch-test]
+verify_jwt = false

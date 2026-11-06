@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import AppErrorBoundary from './components/AppErrorBoundary';
 import ResetPasswordView from './views/ResetPasswordView.tsx';
 import StartupExperience from './components/StartupExperience';
 import PrivacyPolicyView from './views/PrivacyPolicyView.tsx';
@@ -35,7 +36,7 @@ if (window.location.pathname === '/reset-password') {
 } else {
   root.render(
   <StrictMode>
-    <StartupExperience><App /></StartupExperience>
+    <AppErrorBoundary><StartupExperience><App /></StartupExperience></AppErrorBoundary>
   </StrictMode>
   );
 }

@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import { detectIncidents } from '../src/lib/incidents.ts';
 
-function setup({ stale = false, sendFails = false, trackingFails = false } = {}) {
+function setup({ stale = false, sendFails = false, trackingFails = false, premium = true } = {}) {
   const calls = [];
   const jobs = [{ incident_id: 'incident', organization_id: 'org' }];
   const db = {
@@ -17,6 +17,7 @@ function setup({ stale = false, sendFails = false, trackingFails = false } = {})
     },
     async rpc(name, input) {
       calls.push({ name, input });
+      if (name === 'billing_entitlement') return { data: { premium }, error: null };
       if (name === 'attendance_snapshot') return { data: { revision: '5', now: '2026-11-05T18:00:00-06:00', time_zone: 'America/Mexico_City', employees: [{id:'e',active:true,hired_on:'2026-11-05'}], entries:[], schedules:[{name:'A',weekday:4,starts_at:'08:00',ends_at:'16:00',grace_minutes:10,active:true}],assignments:[],incidents:[] }, error:null };
       if (name === 'sync_attendance_incidents') return { error: stale ? { message:'stale' } : null };
       if (name === 'claim_incident_notifications') return { data: jobs.splice(0), error:null };
@@ -65,4 +66,9 @@ test('GET cannot generate attendance or contact Meta', async () => {
   const app=setup();
   assert.equal((await app.run('GET')).status,405);
   assert.equal(app.calls.length,0);
+});
+
+test('basic accounts do not generate automatic premium incidents', async () => {
+ const app=setup({premium:false}); await app.run();
+ assert.equal(app.calls.filter(c=>c.name==='attendance_snapshot').length,0);
 });

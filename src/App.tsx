@@ -1,4 +1,5 @@
 import { useReveal } from "@/hooks/useReveal";
+import PremiumGate from "@/components/PremiumGate";
 import BrandLogo from "@/components/BrandLogo";
 import LiveClock from "@/components/LiveClock";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -123,15 +124,16 @@ function App() {
   if (!organizationId) return <div className="flex min-h-screen items-center justify-center text-sm text-gray-500">Selecciona una empresa para continuar.</div>;
 
   const companyView = (organizationId: string) => {
+    const premium = (content: React.ReactNode) => <PremiumGate organizationId={organizationId} onConfigure={() => { setActive("company"); setActiveSection("Configuración"); }}>{content}</PremiumGate>;
     switch (active) {
       case "dashboard": return <DashboardView userId={sessionUser.id} onViewRecords={() => { setActive("attendance"); setActiveSection("Registros"); }} key={organizationId} organizationId={organizationId} timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />;
       case "attendance": return null;
       case "employees": return <EmployeesView key={organizationId} organizationId={organizationId} employeeFlow={employeeFlow} />;
       case "schedules": return <SchedulesView timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} key={organizationId} organizationId={organizationId} />;
-      case "incidents": return <IncidentsView key={organizationId} organizationId={organizationId} timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />;
-      case "overtime": return <ReportsView timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} key={organizationId} organizationId={organizationId} overtimeOnly />;
-      case "reports": return <ReportsView timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} key={organizationId} organizationId={organizationId} />;
-      case "audit": return <CompanyAudit key={organizationId} organizationId={organizationId} />;
+      case "incidents": return premium(<IncidentsView key={organizationId} organizationId={organizationId} timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />);
+      case "overtime": return premium(<ReportsView timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} key={organizationId} organizationId={organizationId} overtimeOnly />);
+      case "reports": return premium(<ReportsView timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} key={organizationId} organizationId={organizationId} />);
+      case "audit": return premium(<CompanyAudit key={organizationId} organizationId={organizationId} />);
       case "company": return <CompanySettingsView key={organizationId} organizationId={organizationId} organizationName={organizations.find((org) => org.id === organizationId)?.name ?? ""} archived={Boolean(organizations.find((org) => org.id === organizationId)?.archived_at)} onLifecycleChanged={(action) => { setOrganizations((current) => action === "delete" ? current.filter((org) => org.id !== organizationId) : current.map((org) => org.id === organizationId ? { ...org, archived_at: action === "archive" ? new Date().toISOString() : null } : org)); setOrganizationId("all"); localStorage.setItem("chkdoor-selected-organization-v1", "all"); }} onOrganizationUpdated={(updated) => setOrganizations((current) => current.map((org) => org.id === updated.id ? { ...org, ...updated } : org))} />;
     }
   };

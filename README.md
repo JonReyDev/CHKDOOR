@@ -70,3 +70,7 @@ El formulario de acceso incluye «Olvidé mi contraseña» y la ruta `/reset-pas
 `npm run test:db` crea un clúster PostgreSQL local desechable, reproduce todas las migraciones y ejecuta las pruebas SQL de integridad, ciclo de vida de empresas y procesamiento de incidencias. Nunca lee `.env` ni se conecta a una base existente. Requiere `initdb`, `pg_ctl`, `psql` y la extensión `pgcrypto`; si no están en PATH, define `POSTGRES_BIN` con la carpeta `bin` de PostgreSQL. El bootstrap simula los roles y la identidad de Supabase; la pasarela Auth y Meta se validan por separado en el entorno desplegado.
 
 El lint de la raíz se limita al proyecto CHKDOOR: excluye los proyectos independientes `Fotonary/`, `repara-ya/` y los artefactos `output/`. Cada aplicación anidada conserva sus propias comprobaciones.
+
+## Suscripciones y verificación del lanzamiento
+
+Consulta [Cobros con Mercado Pago](docs/COBROS-MERCADO-PAGO.md) para configurar secretos, webhooks, conciliación y condiciones de activación. `launch-readiness` y su workflow consultan configuración sin enviar mensajes. Las credenciales de cobro son exclusivamente de servidor.

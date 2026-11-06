@@ -1,0 +1,26 @@
+name: Conciliar suscripciones
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: billing-maintenance
+  cancel-in-progress: false
+jobs:
+  reconcile:
+    if: vars.BILLING_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+    steps:
+      - name: Recuperar cambios de pagos y suscripciones
+        shell: bash
+        run: |
+          test -n "$SUPABASE_URL" && test -n "$SUPABASE_SECRET_KEY"
+          curl --fail-with-body --silent --show-error --max-time 240 \
+            --request POST "$SUPABASE_URL/functions/v1/billing-maintenance" \
+            --header "apikey: $SUPABASE_SECRET_KEY" \
+            --header 'Content-Type: application/json' --data '{}'

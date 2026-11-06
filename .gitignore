@@ -23,6 +23,7 @@ dist-ssr
 .env
 .env.*
 !.env.example
+!supabase/.env.billing.example
 .netlify/
 supabase/.temp/
 supabase/.branches/

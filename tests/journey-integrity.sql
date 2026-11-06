@@ -8,6 +8,7 @@ begin
   insert into auth.users(id,email,email_confirmed_at) values
     (admin_id,admin_id||'@test.invalid',now()),(worker_id,worker_id||'@test.invalid',now()),(outsider,outsider||'@test.invalid',now());
   insert into public.organizations(id,name,created_by,time_zone) values(org,'Rollback integrity test',admin_id,'America/Mexico_City');
+  update public.billing_accounts set legacy_exempt=true; -- Regression fixtures retain pre-billing access.
   insert into public.organization_members(organization_id,user_id,role) values(org,admin_id,'owner');
   insert into public.employees(id,name,phone,organization_id) values(emp,'Rollback worker',emp::text,org);
   perform set_config('request.jwt.claim.sub',admin_id::text,true);

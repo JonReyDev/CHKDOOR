@@ -23,7 +23,7 @@ function setup(env = {}, metaPayload = { messages: [{ id: "wamid.outbound" }] })
     .replace('import { withSupabase } from "npm:@supabase/server@1";', 'const withSupabase = (_config, handler) => handler;')
     .replace('export default {', 'globalThis.app = {');
   source = source.replace(/^import .* from "\.\.\/\.\.\/\.\.\/src\/lib\/utils\.ts";\r?\n/m, "");
- const shared = readFileSync(new URL('../supabase/functions/_shared/whatsapp-template.ts', import.meta.url), 'utf8').replace(/^import .*;\r?\n/gm, '').replace('export async function', 'async function').replace('const json =', 'const templateJson =').replace(/(?<!\.)\bjson\(/g, 'templateJson(');
+ const shared = readFileSync(new URL('../supabase/functions/_shared/whatsapp-template.ts', import.meta.url), 'utf8').replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '').replace('const json =', 'const templateJson =').replace(/(?<!\.)\bjson\(/g, 'templateJson(');
  source = shared + '\n' + source.replace(/^import .*whatsapp-template.*;\r?\n/m, '');
  source = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
   const context = vm.createContext({isValidMexicanPhone, normalizePhoneNumber,

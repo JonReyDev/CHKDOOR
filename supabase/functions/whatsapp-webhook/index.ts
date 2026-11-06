@@ -141,6 +141,7 @@ export default {
 
     const messages: MetaWebhookMessage[] = [];
     let statusEvents = 0;
+    let persistenceFailed = false;
     for (const entry of payload.entry ?? []) {
       for (const change of entry.changes ?? []) {
         const value = change.value;
@@ -157,6 +158,7 @@ export default {
                 status_at: new Date().toISOString(),
               }, { onConflict: "message_id" });
               if (error) {
+                persistenceFailed = true;
                 console.error("whatsapp_delivery_status_persist_failed", JSON.stringify({ messageId: status.id, status: state, error: error.message }));
               }
             }
@@ -207,7 +209,11 @@ export default {
       const { data: employee, error: employeeError } = await ctx.supabaseAdmin.from("employees")
         .select("id,name,phone,organization_id,active").in("phone", phoneCandidates(message.from)).maybeSingle();
 
-      if (employeeError || !employee) {
+      if (employeeError) {
+        results.push({ phone, status: "error", reason: "employee_lookup_failed" });
+        continue;
+      }
+      if (!employee) {
         results.push({ phone, status: "ignored", reason: "employee_not_found" });
         continue;
       }
@@ -253,6 +259,13 @@ export default {
         timestamp,
       }).select("id").single();
 
+      if (insertError?.code === "PBC01") {
+        const { error: claimError } = await ctx.supabaseAdmin.from("whatsapp_help_receipts").insert({ provider_message_id: message.id, organization_id: employee.organization_id, employee_id: employee.id }).select("provider_message_id").single();
+        if (claimError && claimError.code !== "23505") { results.push({ phone, status: "error", reason: "subscription_notice_claim_failed" }); continue; }
+        const confirmation = claimError ? undefined : await reply(message.from, employee, "help", "Tu empresa necesita renovar su suscripción para registrar nuevas entradas. Contacta a tu administrador. Las salidas de jornadas abiertas siguen disponibles.", message.id);
+        results.push({ phone, status: "ignored", reason: "subscription_required", confirmation });
+        continue;
+      }
       if (insertError?.code === "23505") { results.push({ phone, employee: employee.name, status: "duplicate", type }); continue; }
       if (insertError || !entry) results.push({ phone, employee: employee.name, status: "error", error: insertError?.message ?? "entry_insert_failed" });
       else {
@@ -271,6 +284,6 @@ export default {
       }
     }
 
-    return json({ status: "processed", messages: results, statusEvents }, results.some((r) => r.status === "error") ? 503 : 200);
+    return json({ status: "processed", messages: results, statusEvents }, persistenceFailed || results.some((r) => r.status === "error") ? 503 : 200);
   }),
 };

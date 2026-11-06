@@ -1,10 +1,12 @@
-# Registro de empresas y contratación manual
+# Registro de empresas
+
+El flujo de cobro y las restricciones actuales se describen en [Cobros con Mercado Pago](COBROS-MERCADO-PAGO.md). El contenido siguiente documenta el seguimiento comercial manual anterior; confirmar una solicitud nunca acredita un pago.
 
 Aplicar `supabase/migrations/20261028120000_company_registration.sql` antes de publicar el frontend. No requiere cambios en las empresas existentes: las solicitudes solo se crean para nuevas altas desde el asistente.
 
 Las tarjetas de precios llevan al registro conservando el paquete. El paquete también se guarda en los metadatos de la cuenta para recuperarlo tras confirmar el correo. El asistente solicita cantidad de colaboradores, nombre comercial, correo de contacto, teléfono, RFC opcional y zona horaria. Los importes son estimados mensuales con los precios ya publicados; Corporativo requiere cotización.
 
-`register_organization` crea empresa, membresía de propietario y solicitud en una sola transacción. La solicitud comienza en `pending`. Los administradores de la empresa pueden consultarla, pero no modificar su estado. El registro no procesa pagos, envía correos comerciales ni activa restricciones de funciones por paquete. Mientras se confirma, el cliente puede preparar su operación con las pantallas existentes de empleados y horarios. Este cambio no incorpora catálogos independientes de sucursales o departamentos ni sustituye el acceso actual del trabajador.
+`register_organization` crea empresa, membresía de propietario y solicitud en una sola transacción. La solicitud comienza en `pending`. Los administradores de la empresa pueden consultarla, pero no modificar su estado. El registro por sí solo no procesa pagos ni envía correos comerciales. Tras aplicar la migración de billing, la contratación se realiza desde Suscripción y pagos y el acceso depende del periodo verificado. Mientras se confirma, el cliente puede preparar su operación con las pantallas existentes de empleados y horarios. Este cambio no incorpora catálogos independientes de sucursales o departamentos ni sustituye el acceso actual del trabajador.
 
 ## Operación manual
 

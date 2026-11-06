@@ -1,3 +1,5 @@
+import PremiumGate from "@/components/PremiumGate";
+import BillingPanel from "@/components/BillingPanel";
 import RegistrationSummary from "@/components/RegistrationSummary";
 import { useEffect, useState } from "react";
 import { Building2, Save, MapPin } from "lucide-react";
@@ -56,6 +58,7 @@ export default function CompanySettingsView({ organizationId, organizationName, 
       </header>
 
       <RegistrationSummary organizationId={organizationId} />
+      <BillingPanel organizationId={organizationId} owner={owner} />
       <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
         <div className="mb-5 flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-blue-700"><Building2 className="h-5 w-5" /></span><div><h2 className="font-semibold text-gray-900">Datos de la empresa</h2><p className="text-xs text-gray-500">Nombre y zona horaria de la operación</p></div></div>
         <div className="grid gap-4 sm:grid-cols-2"><label className="block text-xs font-medium text-gray-600">Nombre de la empresa<input maxLength={120} value={companyName} onChange={(event) => { setCompanyName(event.target.value); setCompanySaved(false); }} className="mt-1.5 block w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm text-gray-900" /></label><label className="block text-xs font-medium text-gray-600"><span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" />Zona horaria</span><select value={timeZone} onChange={(event) => { setTimeZone(event.target.value); setCompanySaved(false); }} className="mt-1.5 block w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-900"><option value="America/Mexico_City">Ciudad de México</option><option value="America/Monterrey">Monterrey</option><option value="America/Tijuana">Tijuana</option><option value="America/Cancun">Cancún</option><option value="America/Merida">Mérida</option></select></label></div>
@@ -76,7 +79,7 @@ export default function CompanySettingsView({ organizationId, organizationName, 
           <div className="mt-3 flex gap-3"><button disabled={lifecycleBusy || confirmation !== organizationName} onClick={() => void manageCompany()} className="rounded-xl bg-red-700 px-4 py-2 text-sm text-white disabled:opacity-50">{lifecycleBusy ? "Procesando…" : lifecycleAction === "delete" ? "Confirmar eliminación" : lifecycleAction === "archive" ? "Confirmar archivo" : "Confirmar restauración"}</button><button disabled={lifecycleBusy} onClick={() => setLifecycleAction(null)} className="px-3 text-sm">Cancelar</button></div>
         </div>}
       </section>}
-      <CompanyAudit organizationId={organizationId} />
+      <PremiumGate organizationId={organizationId} onConfigure={() => window.scrollTo({ top: 0, behavior: "smooth" })}><CompanyAudit organizationId={organizationId} /></PremiumGate>
       <WorkerAccountSettings organizationId={organizationId} />
       <details className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
         <summary className="cursor-pointer font-semibold text-gray-900">Conexión con WhatsApp</summary>

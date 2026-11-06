@@ -7,6 +7,7 @@ declare
 begin
   insert into auth.users(id,email) values(owner_id,owner_id||'@test.invalid');
   insert into public.organizations(id,name,created_by) values(org,'Attendance regression',owner_id);
+  update public.billing_accounts set legacy_exempt=true; -- Regression fixtures retain pre-billing access.
   insert into public.organization_members values(org,owner_id,'owner',now());
   insert into public.employees(id,name,phone,organization_id,created_at) values(emp,'Worker',emp::text,org,now()-interval '30 days'),(other_emp,'Large snapshot',other_emp::text,org,now()-interval '30 days');
   perform set_config('request.jwt.claim.sub',owner_id::text,true);

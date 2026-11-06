@@ -4,6 +4,7 @@ declare owner_id uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid(); empt
 begin
   insert into auth.users(id,email) values(owner_id,owner_id||'@test.invalid'),(outsider,outsider||'@test.invalid');
   insert into public.organizations(id,name,created_by) values(empty_id,'Empty lifecycle test',owner_id),(used_id,'Used lifecycle test',owner_id);
+  update public.billing_accounts set legacy_exempt=true; -- Regression fixtures retain pre-billing access.
   perform set_config('request.jwt.claim.sub',outsider::text,true);
   begin
     -- Simulate legacy/default schedules created before audit tracking was enabled.

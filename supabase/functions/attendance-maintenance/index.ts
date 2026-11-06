@@ -14,6 +14,9 @@ export default {
       if (error) return Response.json({ error: 'No se pudieron consultar las empresas.' }, { status: 503 });
       for (const org of organizations ?? []) {
         try {
+          const { data: access, error: accessError } = await db.rpc('billing_entitlement', { target_org: org.id });
+          if (accessError) throw new Error('billing');
+          if (!access?.premium) continue;
           const { data, error: snapshotError } = await db.rpc('attendance_snapshot', { target_org: org.id });
           if (snapshotError || !data) throw new Error('snapshot');
           const snapshot = data as IncidentSnapshot;

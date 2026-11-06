@@ -4,36 +4,10 @@ import { isValidMexicanPhone, normalizePhoneNumber } from "../../../src/lib/util
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 const normalizePhone = normalizePhoneNumber;
 
-export async function sendAttendanceMessage(
-  ctx: { supabase: SupabaseClient; supabaseAdmin: SupabaseClient },
-  input: { organizationId: string; employeeId?: unknown; incidentId?: unknown },
-  action: "welcome" | "incident",
-): Promise<Response> {
-    const { data: organization } = await ctx.supabase.from("organizations")
-      .select("time_zone").eq("id", input.organizationId).maybeSingle();
-    const timeZone = organization?.time_zone ?? "America/Mexico_City";
-
-    let employee: { id: string; name: string; phone: string; active: boolean } | null = null;
-    let incident: { incident_type: string; incident_date: string; scheduled_at: string; status: string } | null = null;
-    if (action === "welcome") {
-      const { data, error } = await ctx.supabase.from("employees")
-        .select("id, name, phone, active").eq("id", input.employeeId).eq("organization_id", input.organizationId).single();
-      if (error || !data) return json({ error: "No se encontró el empleado en esta empresa." }, 404);
-      employee = data;
-    } else {
-      const { data, error } = await ctx.supabase.from("attendance_incidents")
-        .select("incident_type, incident_date, scheduled_at, status, employee:employees(id,name,phone,active)")
-        .eq("id", input.incidentId).eq("organization_id", input.organizationId).single();
-      if (error || !data) return json({ error: "No se encontró la incidencia en esta empresa." }, 404);
-      const linkedEmployee = Array.isArray(data.employee) ? data.employee[0] : data.employee;
-      if (!linkedEmployee) return json({ error: "La incidencia no tiene un empleado asociado." }, 404);
-      employee = linkedEmployee;
-      incident = data;
-      if (incident.status !== "open") return json({ error: "Solo se notifican incidencias pendientes." }, 400);
-    }
-    if (!employee.active) return json({ error: "El empleado está inactivo." }, 400);
-    if (!isValidMexicanPhone(employee.phone)) return json({ error: "El número de WhatsApp del empleado no es válido para México." }, 400);
-
+export function buildAttendanceTemplate(
+  action: "welcome" | "incident", employee: { name: string; phone: string }, timeZone: string,
+  incident: { incident_type: string; scheduled_at: string } | null = null,
+) {
     const token = Deno.env.get("WHATSAPP_ACCESS_TOKEN")?.trim();
     const phoneNumberId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID")?.trim();
     const templateName = action === "welcome"
@@ -96,6 +70,52 @@ export async function sendAttendanceMessage(
       if (bodyParameters.length) components.push({ type: "body", parameters: bodyParameters });
     }
 
+    return { token, phoneNumberId, graphVersion, recipient, template: {
+          name: templateName,
+          language: { code: language },
+          ...(templateName === "hello_world" ? {} : { components }),
+        } };
+}
+
+export async function sendAttendanceMessage(
+  ctx: { supabase: SupabaseClient; supabaseAdmin: SupabaseClient },
+  input: { organizationId: string; employeeId?: unknown; incidentId?: unknown },
+  action: "welcome" | "incident",
+): Promise<Response> {
+    if (action === "incident") {
+      const { data: access, error: accessError } = await ctx.supabaseAdmin.rpc("billing_entitlement", { target_org: input.organizationId });
+      if (accessError) return json({ error: "No se pudo verificar el paquete." }, 503);
+      if (!access?.premium) return json({ error: "Los avisos de incidencias requieren Empresa vigente." }, 403);
+    }
+    const { data: organization } = await ctx.supabase.from("organizations")
+      .select("time_zone").eq("id", input.organizationId).maybeSingle();
+    const timeZone = organization?.time_zone ?? "America/Mexico_City";
+
+    let employee: { id: string; name: string; phone: string; active: boolean } | null = null;
+    let incident: { incident_type: string; incident_date: string; scheduled_at: string; status: string } | null = null;
+    if (action === "welcome") {
+      const { data, error } = await ctx.supabase.from("employees")
+        .select("id, name, phone, active").eq("id", input.employeeId).eq("organization_id", input.organizationId).single();
+      if (error || !data) return json({ error: "No se encontró el empleado en esta empresa." }, 404);
+      employee = data;
+    } else {
+      const { data, error } = await ctx.supabase.from("attendance_incidents")
+        .select("incident_type, incident_date, scheduled_at, status, employee:employees(id,name,phone,active)")
+        .eq("id", input.incidentId).eq("organization_id", input.organizationId).single();
+      if (error || !data) return json({ error: "No se encontró la incidencia en esta empresa." }, 404);
+      const linkedEmployee = Array.isArray(data.employee) ? data.employee[0] : data.employee;
+      if (!linkedEmployee) return json({ error: "La incidencia no tiene un empleado asociado." }, 404);
+      employee = linkedEmployee;
+      incident = data;
+      if (incident.status !== "open") return json({ error: "Solo se notifican incidencias pendientes." }, 400);
+    }
+    if (!employee.active) return json({ error: "El empleado está inactivo." }, 400);
+    if (!isValidMexicanPhone(employee.phone)) return json({ error: "El número de WhatsApp del empleado no es válido para México." }, 400);
+
+    const prepared = buildAttendanceTemplate(action, employee, timeZone, incident);
+    if (prepared instanceof Response) return prepared;
+    const { token, phoneNumberId, graphVersion, recipient, template } = prepared;
+
     const metaResponse = await fetch(`https://graph.facebook.com/${graphVersion}/${encodeURIComponent(phoneNumberId)}/messages`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -104,11 +124,7 @@ export async function sendAttendanceMessage(
         recipient_type: "individual",
         to: recipient,
         type: "template",
-        template: {
-          name: templateName,
-          language: { code: language },
-          ...(templateName === "hello_world" ? {} : { components }),
-        },
+        template,
       }),
       signal: AbortSignal.timeout(20000),
     });
