@@ -7,10 +7,11 @@ type Props = {
   label: string;
   children: ReactNode;
   dismissible?: boolean;
+  placement?: "center" | "right";
 };
 
 /** Keep the form mounted through its exit transition; let dialog manage focus. */
-export default function AnimatedModal({ open, onClose, label, children, dismissible = true }: Props) {
+export default function AnimatedModal({ open, onClose, label, children, dismissible = true, placement = "center" }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const layout = useRef<ReturnType<typeof createLayout>>();
   const opener = useRef<HTMLElement | null>(null);
@@ -21,6 +22,7 @@ export default function AnimatedModal({ open, onClose, label, children, dismissi
   useLayoutEffect(() => {
     const element = dialog.current;
     if (!element) return;
+    if (placement === "right") return () => { element.close(); };
     const modalLayout = createLayout(element, {
       children: [".animated-modal-panel"],
       properties: ["--modal-shade"],
@@ -37,11 +39,11 @@ export default function AnimatedModal({ open, onClose, label, children, dismissi
       modalLayout.revert();
       element.close();
     };
-  }, []);
+  }, [placement]);
 
   useLayoutEffect(() => {
     const element = dialog.current;
-    if (!element || !layout.current || element.open === open) return;
+    if (!element || element.open === open) return;
     if (open && document.activeElement instanceof HTMLElement && !element.contains(document.activeElement)) {
       opener.current = document.activeElement;
     }
@@ -50,6 +52,15 @@ export default function AnimatedModal({ open, onClose, label, children, dismissi
         opener.current.focus({ preventScroll: true });
       }
     };
+    // Keep the full-height drawer in the browser top layer. Layout snapshots
+    // of a closed, hidden panel cannot reliably measure its viewport height.
+    if (placement === "right") {
+      element.inert = !open;
+      if (open) element.showModal();
+      else { element.close(); restoreFocus(); setContent(null); }
+      return;
+    }
+    if (!layout.current) return;
     layout.current.update(() => {
       element.inert = !open;
       if (open) element.showModal();
@@ -58,7 +69,7 @@ export default function AnimatedModal({ open, onClose, label, children, dismissi
       duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : open ? 300 : 180,
       onComplete: () => { if (!element.open) { restoreFocus(); setContent(null); } },
     });
-  }, [open]);
+  }, [open, placement]);
 
   useEffect(() => {
     if (!open) return;
@@ -68,7 +79,7 @@ export default function AnimatedModal({ open, onClose, label, children, dismissi
   }, [open]);
 
   const dismiss = () => { if (dismissible) onClose(); };
-  return <dialog ref={dialog} className="animated-modal" aria-label={label}
+  return <dialog ref={dialog} className="animated-modal" data-placement={placement} aria-label={label}
     onCancel={(event) => { event.preventDefault(); dismiss(); }}
     onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}>
     <div className="animated-modal-panel" onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}>
