@@ -31,17 +31,6 @@ function normalizePhone(raw: string) {
   return normalizePhoneNumber(raw);
 }
 
-function phoneCandidates(raw: string) {
-  const normalized = normalizePhone(raw);
-  const candidates = [normalized];
-  // Employee profiles store Mexican numbers as +52 followed by 10 digits.
-  // Also accept legacy +52 1 numbers and local 10-digit entries.
-  if (/^52\d{10}$/.test(normalized)) {
-    candidates.push(`521${normalized.slice(2)}`, normalized.slice(2));
-  }
-  return [...new Set(candidates)];
-}
-
 function decodeHex(hex: string): Uint8Array | null {
   if (!/^[0-9a-f]{64}$/i.test(hex)) return null;
   const bytes = new Uint8Array(32);
@@ -206,8 +195,45 @@ export default {
       const phone = normalizePhone(message.from);
       const rawBody = message.text?.body ?? message.button?.text ?? message.interactive?.button_reply?.title ?? message.interactive?.list_reply?.title;
       const text = typeof rawBody === "string" ? rawBody.trim() : "";
-      const { data: employee, error: employeeError } = await ctx.supabaseAdmin.from("employees")
-        .select("id,name,phone,organization_id,active").in("phone", phoneCandidates(message.from)).maybeSingle();
+      const messageSeconds = typeof message.timestamp === "string" ? Number(message.timestamp) : Number.NaN;
+      if (!Number.isFinite(messageSeconds) || typeof message.id !== "string" || !message.id || !Number.isFinite(new Date(messageSeconds * 1000).getTime())) {
+        results.push({ phone, status: "error", reason: "missing_provider_id_or_timestamp" }); continue;
+      }
+      // A previously answered ambiguity/renewal prompt must never turn into a
+      // retroactive check-in when company membership or billing later changes.
+      const { data: handled, error: handledError } = await ctx.supabaseAdmin.from("whatsapp_help_receipts").select("provider_message_id").eq("provider_message_id", message.id).maybeSingle();
+      if (handledError) { results.push({ phone, status: "error", reason: "receipt_lookup_failed" }); continue; }
+      if (handled) { results.push({ phone, status: "duplicate", reason: "message_already_handled" }); continue; }
+      const companyMatch = text.match(/^(.*?)\s+#([a-f0-9]{8})[.!¡?¿]*$/i);
+      const companyCode = companyMatch?.[2].toUpperCase() ?? null;
+      const commandText = companyMatch ? companyMatch[1].trim() : text;
+      let employee: { id: string; name: string; phone: string; organization_id: string; active: boolean } | null = null;
+      let employeeError: { code?: string; message?: string } | null = null;
+      if (!companyCode) {
+        const lookup = await ctx.supabaseAdmin.from("employees")
+          .select("id,name,phone,organization_id,active").eq("phone_key", phone).maybeSingle();
+        employee = lookup.data; employeeError = lookup.error;
+      }
+      if (companyCode || employeeError?.code === "PGRST116") {
+        const { data: resolved, error: resolveError } = await ctx.supabaseAdmin.rpc("resolve_whatsapp_employee", { phone_input: phone, company_code: companyCode });
+        employeeError = resolveError;
+        if (!resolveError && resolved?.status === "choose_company") {
+          const { error: claimError } = await ctx.supabaseAdmin.from("whatsapp_help_receipts").insert({ provider_message_id: message.id, organization_id: null, employee_id: null }).select("provider_message_id").single();
+          if (claimError?.code === "23505") { results.push({ phone, status: "duplicate", reason: "company_prompt_already_attempted" }); continue; }
+          if (claimError) { results.push({ phone, status: "error", reason: "company_prompt_claim_failed" }); continue; }
+          const choices = resolved.choices as Array<{ name: string; code: string }>;
+          const list = choices.map(choice => `${choice.name}: #${choice.code}`).join("\n");
+          const instructions = `Tu teléfono está registrado en varias empresas o el código no corresponde a una relación activa. Indica la empresa en cada movimiento, por ejemplo ENTRADA #${choices[0]?.code ?? "CODIGO"}. También puedes usar SALIDA, PAUSA, PAUSA LIBRE y REANUDAR con el mismo código.\n${list}${resolved.total > choices.length ? "\nConsulta otros códigos con el administrador de tu empresa." : ""}`;
+          const confirmation = await sendTextReply(message.from, instructions);
+          if (confirmation.sent && confirmation.messageId) {
+            const { error } = await ctx.supabaseAdmin.from("whatsapp_outbound_messages").upsert({ message_id: confirmation.messageId, recipient: phone, action: "company_selection", accepted_at: new Date().toISOString() }, { onConflict: "message_id" });
+            if (error) console.error("whatsapp_company_prompt_tracking_failed");
+          }
+          results.push({ phone, status: confirmation.sent ? "company_required" : "company_prompt_failed", reason: "choose_company", confirmation });
+          continue;
+        }
+        if (!resolveError) employee = resolved?.status === "found" ? resolved.employee : null;
+      }
 
       if (employeeError) {
         results.push({ phone, status: "error", reason: "employee_lookup_failed" });
@@ -217,17 +243,13 @@ export default {
         results.push({ phone, status: "ignored", reason: "employee_not_found" });
         continue;
       }
+      if (!employee.organization_id) { results.push({ phone, status: "ignored", reason: "company_not_assigned" }); continue; }
       if (!employee.active) {
         results.push({ phone, status: "ignored", employee: employee.name, reason: "employee_inactive" });
         continue;
       }
 
-      const messageSeconds = typeof message.timestamp === "string" ? Number(message.timestamp) : Number.NaN;
-      if (!Number.isFinite(messageSeconds) || typeof message.id !== "string" || !message.id || !Number.isFinite(new Date(messageSeconds * 1000).getTime())) {
-        results.push({phone, status:"error", reason:"missing_provider_id_or_timestamp"});
-        continue;
-      }
-      const parsed = parseAttendanceCommand(text);
+      const parsed = parseAttendanceCommand(commandText);
       if (!parsed) {
         if (!text) { results.push({ phone, status: "ignored", reason: "unsupported_message" }); continue; }
         const { error: claimError } = await ctx.supabaseAdmin.from("whatsapp_help_receipts").insert({
@@ -235,7 +257,7 @@ export default {
         }).select("provider_message_id").single();
         if (claimError?.code === "23505") { results.push({ phone, status: "duplicate", reason: "help_already_attempted" }); continue; }
         if (claimError) { results.push({ phone, status: "error", reason: "help_claim_failed" }); continue; }
-        const confirmation = await reply(message.from, employee, "help", commandHelp, message.id);
+        const confirmation = await reply(message.from, employee, "help", companyCode ? `${commandHelp}\nAgrega #${companyCode} a cada movimiento para esta empresa.` : commandHelp, message.id);
         results.push({ phone, status: confirmation.sent ? "help_sent" : "help_failed", reason: "unknown_command", confirmation });
         continue;
       }
@@ -269,10 +291,10 @@ export default {
       if (insertError?.code === "23505") { results.push({ phone, employee: employee.name, status: "duplicate", type }); continue; }
       if (insertError || !entry) results.push({ phone, employee: employee.name, status: "error", error: insertError?.message ?? "entry_insert_failed" });
       else {
-        const { data: organization } = await ctx.supabaseAdmin.from("organizations").select("time_zone")
+        const { data: organization } = await ctx.supabaseAdmin.from("organizations").select("name,time_zone")
           .eq("id", employee.organization_id).maybeSingle();
         const confirmation = await reply(message.from, employee, type,
-          checkConfirmation(employee.name, type, timestamp, organization?.time_zone ?? "America/Mexico_City"), message.id);
+          `${checkConfirmation(employee.name, type, timestamp, organization?.time_zone ?? "America/Mexico_City")}${organization?.name ? `\nEmpresa: ${organization.name}` : ""}`, message.id);
         results.push({
           phone,
           employee: employee.name,

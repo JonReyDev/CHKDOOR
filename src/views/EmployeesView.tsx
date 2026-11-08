@@ -1,3 +1,4 @@
+import CompanyWhatsAppCode from "@/components/CompanyWhatsAppCode";
 import AnimatedModal from "@/components/AnimatedModal";
 import { explainDeliveryFailure, immediateDeliveryRetryAllowed } from "@/lib/whatsapp-delivery";
 import { useCallback, useEffect, useState } from "react";
@@ -286,11 +287,11 @@ export default function EmployeesView({ organizationId, employeeFlow = null }: {
 
   async function importEmployees() {
     setImporting(true); setImportError("");
-    const existing = new Set(employees.map((employee) => employee.phone));
+    const existing = new Set(employees.map((employee) => normalizePhoneNumber(employee.phone)));
     const ready = importRows.filter((row) => !row.error && !existing.has(row.phone));
     const duplicates = importRows.filter((row) => !row.error && existing.has(row.phone));
     if (duplicates.length) {
-      setImportRows((rows) => rows.map((row) => existing.has(row.phone) && !row.error ? { ...row, error: "El teléfono ya existe" } : row));
+      setImportRows((rows) => rows.map((row) => existing.has(row.phone) && !row.error ? { ...row, error: "El teléfono ya existe en esta empresa" } : row));
       setImportError(`${duplicates.length} fila(s) tienen teléfonos ya registrados. Corrige o elimina esos registros y vuelve a cargar el archivo.`);
       setImporting(false); return;
     }
@@ -314,6 +315,8 @@ export default function EmployeesView({ organizationId, employeeFlow = null }: {
         </div>
         <div className="flex flex-wrap gap-2"><button onClick={exportEmployeeWorkbook} disabled={!employees.length} className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 disabled:opacity-50">Reporte Excel</button><button onClick={exportEmployees} disabled={!employees.length} className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 disabled:opacity-50">Reporte CSV</button><button onClick={() => { setImportError(""); setImportRows([]); setShowImport(true); }} className="inline-flex items-center gap-2 rounded-xl border border-teal-100 bg-white px-4 py-2.5 text-sm font-medium text-teal-700 hover:bg-teal-50"><Upload className="h-4 w-4" />Importar Excel</button><button onClick={() => { setEditing(null); setFormIntent("alta"); setShowForm(true); }} className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-teal-700"><UserPlus className="w-4 h-4" />Alta individual</button></div>
       </div>
+
+      <CompanyWhatsAppCode organizationId={organizationId} />
 
       {employeeFlow === "baja" && <div className="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"><UserMinus className="h-4 w-4 shrink-0" />Elige un empleado activo y pulsa <strong>Dar de baja</strong>. Se conserva el historial; las jornadas abiertas deben cerrarse antes.</div>}
 

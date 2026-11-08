@@ -1,3 +1,4 @@
+import CompanyWhatsAppCode from "@/components/CompanyWhatsAppCode";
 import WhatsAppDeliveryStatus from "@/components/WhatsAppDeliveryStatus";
 import { supabase, getFunctionErrorMessage } from "@/lib/supabase";
 import { parseAttendanceCommand } from "../../supabase/functions/_shared/attendance-command";
@@ -116,6 +117,7 @@ export default function WhatsAppSetupView({ organizationId }: { organizationId: 
         <p className="text-sm text-gray-500 mt-1">Conecta Meta WhatsApp Business API para que los empleados chequen enviando un mensaje</p>
       </div>
 
+      <CompanyWhatsAppCode organizationId={organizationId} />
       <WhatsAppDeliveryStatus organizationId={organizationId} />
 
       <section className="rounded-2xl border border-gray-200 bg-white p-5">

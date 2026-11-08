@@ -312,7 +312,7 @@ export default function EmployeeForm({
       const result = existingId
         ? await supabase.from("employees").update(employeePayload).eq("id", existingId).eq("organization_id", organizationId).select("id").single()
         : await supabase.from("employees").insert({ ...employeePayload, organization_id: organizationId }).select("id").single();
-      if (result.error) throw new Error(result.error.message.includes("duplicate") ? "Ya existe un empleado con ese teléfono." : result.error.message);
+      if (result.error) throw new Error(result.error.code === "23505" ? "Ya existe un empleado con ese teléfono en esta empresa. Revisa también los empleados inactivos." : result.error.message);
       const employeeId = result.data.id;
       if (!existingId) setSavedEmployeeId(employeeId);
 
