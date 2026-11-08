@@ -7,6 +7,7 @@ import {
   LayoutDashboard, Users, Clock, FileText,
   Menu, X, Building2, LogOut, Plus, AlertTriangle, Settings,
 } from "lucide-react";
+const PlatformAdminView = lazy(() => import("@/views/PlatformAdminView"));
 const WorkerJourneyView = lazy(() => import("@/views/WorkerJourneyView"));
 const DashboardView = lazy(() => import("@/views/DashboardView"));
 const EmployeesView = lazy(() => import("@/views/EmployeesView"));
@@ -42,7 +43,8 @@ function App() {
   const [employeeFlow] = useState<EmployeeFlow>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sessionUser, setSessionUser] = useState<{ id: string; email?: string; companyName?: string; fullName?: string; requestedPlan?: string } | null>(null);
-  const [showLogin, setShowLogin] = useState(() => ["/login", "/mi-jornada"].includes(window.location.pathname));
+  const [showLogin, setShowLogin] = useState(() => ["/login", "/mi-jornada", "/plataforma"].includes(window.location.pathname));
+  const [platformAccess, setPlatformAccess] = useState<{ userId: string; allowed: boolean; error: boolean } | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [organizationsLoading, setOrganizationsLoading] = useState(false);
@@ -53,7 +55,7 @@ function App() {
   const panelMotion = useReveal(".admin-main > .space-y-8, .admin-main > .space-y-6", Boolean(sessionUserId && organizationId), `${active}-${organizationId}`);
 
   useEffect(() => {
-    const handleNavigation = () => setShowLogin(["/login", "/mi-jornada"].includes(window.location.pathname));
+    const handleNavigation = () => setShowLogin(["/login", "/mi-jornada", "/plataforma"].includes(window.location.pathname));
     window.addEventListener("popstate", handleNavigation);
     return () => window.removeEventListener("popstate", handleNavigation);
   }, []);
@@ -102,14 +104,29 @@ function App() {
     return () => { cancelled = true; };
   }, [sessionUserId]);
 
+  useEffect(() => {
+    if (!sessionUserId) { setPlatformAccess(null); return; }
+    let cancelled = false;
+    void supabase.rpc("is_platform_admin").then(({ data, error }) => {
+      if (!cancelled) setPlatformAccess({ userId: sessionUserId, allowed: !error && data === true, error: Boolean(error) });
+    });
+    return () => { cancelled = true; };
+  }, [sessionUserId]);
+
   async function signOut() {
     await supabase.auth.signOut();
   }
 
-  if (authLoading || (sessionUser && organizationsLoading)) {
+  const platformReady = platformAccess?.userId === sessionUserId;
+  const wantsPlatform = window.location.pathname === "/plataforma" || (platformAccess?.allowed && window.location.pathname === "/login" && new URLSearchParams(window.location.search).get("empresa") !== "1");
+  if (authLoading || (sessionUser && !platformReady) || (sessionUser && organizationsLoading && !wantsPlatform)) {
     return <div className="flex min-h-screen items-center justify-center bg-gray-50"><div className="h-10 w-10 animate-spin rounded-full border-b-2 border-teal-600" /></div>;
   }
   if (!sessionUser) return showLogin ? <AuthView worker={window.location.pathname === "/mi-jornada"} /> : <LandingView />;
+  if (wantsPlatform) {
+    if (!platformAccess?.allowed) return <main className="flex min-h-screen items-center justify-center bg-gray-50 p-6"><section className="max-w-md rounded-2xl border bg-white p-6"><h1 className="text-xl font-semibold">{platformAccess?.error ? "No se pudo verificar el acceso" : "Acceso restringido"}</h1><p className="mt-3 text-sm text-gray-600">Este panel es exclusivo del administrador de CHKDOOR.</p><a href="/login?empresa=1" className="mt-4 inline-block text-sm font-semibold text-teal-700">Volver a mi empresa</a><button onClick={signOut} className="ml-4 text-sm text-gray-500">Cerrar sesión</button></section></main>;
+    return <Suspense fallback={<p role="status" className="p-8">Cargando administración…</p>}><PlatformAdminView email={sessionUser.email} onSignOut={signOut} /></Suspense>;
+  }
   if (window.location.pathname === "/mi-jornada") return <Suspense fallback={<p role="status" className="p-8">Cargando jornada…</p>}><WorkerJourneyView /></Suspense>;
   if (organizationLoadError) return <main className="flex min-h-screen items-center justify-center bg-gray-50 px-4"><section className="max-w-md rounded-2xl border border-red-100 bg-white p-6 shadow-sm"><h1 className="text-lg font-semibold text-gray-900">No se pudieron cargar tus empresas</h1><p className="mt-2 text-sm text-gray-600">{organizationLoadError}</p><button onClick={() => window.location.reload()} className="mt-4 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white">Volver a intentar</button><button onClick={signOut} className="ml-3 text-sm text-gray-500">Cerrar sesión</button></section></main>;
   if (organizations.length === 0 || showCreateOrganization) return <OrganizationSetupView
@@ -195,6 +212,7 @@ function App() {
 
         {/* Footer */}
         <div className="p-4 border-t border-gray-100">
+          {platformAccess?.allowed && <a href="/plataforma" className="mb-3 block rounded-lg bg-teal-50 px-2 py-2 text-sm font-semibold text-teal-700">Administrar plataforma</a>}
           <a href="/mi-jornada" className="mb-3 block px-2 text-sm text-teal-700">Mi jornada</a>
           <div className="mb-3 truncate text-xs text-gray-500" title={sessionUser.email}>{sessionUser.email}</div>
           <button onClick={signOut} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-xs text-gray-500 hover:bg-gray-50 hover:text-gray-800"><LogOut className="h-4 w-4" />Cerrar sesión</button>

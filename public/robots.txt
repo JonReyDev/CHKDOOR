@@ -1,4 +1,5 @@
 User-agent: *
+Disallow: /plataforma
 Allow: /
 
 Sitemap: https://chkdor.web.app/sitemap.xml

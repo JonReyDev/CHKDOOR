@@ -74,3 +74,7 @@ El lint de la raíz se limita al proyecto CHKDOOR: excluye los proyectos indepen
 ## Suscripciones y verificación del lanzamiento
 
 Consulta [Cobros con Mercado Pago](docs/COBROS-MERCADO-PAGO.md) para configurar secretos, webhooks, conciliación y condiciones de activación. `launch-readiness` y su workflow consultan configuración sin enviar mensajes. Las credenciales de cobro son exclusivamente de servidor.
+
+## Administrador de plataforma
+
+El panel global está en `/plataforma`. El rol se asigna únicamente desde servidor a una cuenta confirmada; ser propietario de una empresa no concede ese acceso. Consulta [Administración de plataforma](docs/ADMINISTRACION-PLATAFORMA.md).

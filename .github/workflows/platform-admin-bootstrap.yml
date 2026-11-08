@@ -1,0 +1,27 @@
+name: Activar administrador inicial de plataforma
+on:
+  workflow_dispatch:
+    inputs:
+      email:
+        description: Correo confirmado del propietario de CHKDOOR
+        required: true
+        type: string
+permissions: {}
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      TARGET_EMAIL: ${{ inputs.email }}
+    steps:
+      - name: Asignar el rol inicial a la cuenta confirmada
+        shell: bash
+        run: |
+          test -n "$SUPABASE_URL" && test -n "$SUPABASE_SECRET_KEY" && test -n "$TARGET_EMAIL"
+          jq -n --arg email "$TARGET_EMAIL" '{target_email: $email}' |
+            curl --fail-with-body --silent --show-error --max-time 30 \
+              --request POST "$SUPABASE_URL/rest/v1/rpc/bootstrap_platform_admin" \
+              --header "apikey: $SUPABASE_SECRET_KEY" \
+              --header 'Content-Type: application/json' --data-binary @-

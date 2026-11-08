@@ -1,0 +1,88 @@
+import { useEffect, useState } from 'react';
+import { Building2, Users, CreditCard, ShieldCheck, Search, LogOut, ArrowLeft } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+
+type Access = { active: boolean; premium: boolean; status: string; plan_id?: string; seats: number; paid_until?: string };
+type Company = { id: string; name: string; owner_email: string; contact_email?: string; active_employees: number; entitlement: Access; archived_at?: string; created_at: string };
+type Overview = { total: number; summary: { companies: number; employees: number; paid: number; suspended: number }; companies: Company[] };
+type Detail = {
+ organization: { id: string; name: string; time_zone: string };
+ entitlement: Access;
+ registration: { plan_id: string; employee_count: number; status: string; contact_email: string; contact_phone?: string } | null;
+ members: { email: string; role: string }[];
+ subscriptions: { id: string; plan_id: string; seats: number; monthly_amount: number; status: string; created_at: string }[];
+ payments: { provider_payment_id: string; amount: number; status: string; period_end: string }[];
+ audit: { id: string; action: string; reason: string; created_at: string; actor_email?: string }[];
+};
+const labels: Record<string,string> = { paid:'Pagado',manual:'Acceso de cortesía',legacy:'Acceso anterior',unpaid:'Sin periodo vigente',suspended:'Suspendido',grant_access:'Otorgar cortesía',revoke_access:'Revocar cortesía',suspend:'Suspender servicio',restore:'Restaurar servicio',confirm_registration:'Confirmar solicitud comercial',pending:'Pendiente',confirmed:'Confirmada',authorized:'Renovación autorizada',paused:'Pausada',cancelled:'Cancelada',creating:'Creación pendiente',failed:'Fallida',approved:'Aprobado',refunded:'Reembolsado',charged_back:'Contracargo',owner:'Propietario',admin:'Administrador',manager:'Responsable',viewer:'Consulta' };
+const date = (value?: string) => value ? new Date(value).toLocaleString('es-MX') : '—';
+const money = (value: number) => new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(value);
+const field = 'mt-1 w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm';
+export default function PlatformAdminView({ email, onSignOut }: { email?: string; onSignOut: () => Promise<void> }) {
+ useEffect(() => { const previous = document.title; document.title = 'Administración · CHKDOOR'; return () => { document.title = previous; }; }, []);
+ const [overview,setOverview] = useState<Overview|null>(null);
+ const [query,setQuery] = useState(''); const [search,setSearch] = useState(''); const [filter,setFilter] = useState(''); const [page,setPage] = useState(0);
+ const [selected,setSelected] = useState(''); const [detail,setDetail] = useState<Detail|null>(null);
+ const [loading,setLoading] = useState(true); const [error,setError] = useState(''); const [detailError,setDetailError] = useState(''); const [revision,setRevision] = useState(0);
+ const [action,setAction] = useState('grant_access'); const [reason,setReason] = useState(''); const [plan,setPlan] = useState('empresa'); const [seats,setSeats] = useState(25); const [ends,setEnds] = useState('');
+ const [confirm,setConfirm] = useState(false); const [busy,setBusy] = useState(false); const [notice,setNotice] = useState('');
+ useEffect(() => {
+  let cancelled=false; setLoading(true); setError('');
+  void supabase.rpc('platform_companies',{search_text:search,access_filter:filter,page_number:page}).then(({data,error:queryError})=>{
+   if(cancelled)return;
+   if(queryError){setError(queryError.message);setOverview(null);}else setOverview(data);
+   setLoading(false);
+  });
+  return ()=>{cancelled=true;};
+ },[search,filter,page,revision]);
+ useEffect(() => {
+  if(!selected)return;
+  let cancelled=false; setDetailError('');
+  void supabase.rpc('platform_company_detail',{target_org:selected}).then(({data,error:queryError})=>{
+   if(cancelled)return;
+   if(queryError){setDetailError(queryError.message);setDetail(null);}else setDetail(data);
+  });
+  return ()=>{cancelled=true;};
+ },[selected,revision]);
+ function openCompany(company: Company){setSelected(company.id);setDetail(null);setReason('');setConfirm(false);setNotice('');setSeats(Math.max(company.active_employees,1));}
+ async function applyAction(){
+  if(!confirm||!detail||detail.organization.id!==selected)return;
+  setBusy(true);setNotice('');setDetailError('');
+  try{
+   const expires=action==='grant_access' ? new Date(ends) : null;
+   if(expires&&!Number.isFinite(expires.getTime()))throw new Error('Selecciona una fecha válida.');
+   const {error:actionError}=await supabase.rpc('platform_manage_company',{target_org:selected,requested_action:action,action_reason:reason.trim(),requested_plan:action==='grant_access'?plan:null,requested_seats:action==='grant_access'?seats:null,expires_at:expires?.toISOString()??null});
+   if(actionError)throw new Error(actionError.message);
+   setConfirm(false);setReason('');setNotice('Cambio guardado en el historial de administración.');setRevision(value=>value+1);window.dispatchEvent(new Event('billing-updated'));
+  }catch(cause){setDetailError(cause instanceof Error?cause.message:'No se pudo guardar el cambio.');}
+  finally{setBusy(false);}
+ }
+ return <div className="min-h-screen bg-slate-50 text-slate-900">
+  <header className="border-b bg-white"><div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-5"><div className="flex items-center gap-3"><span className="rounded-2xl bg-teal-50 p-3 text-teal-700"><ShieldCheck className="h-7 w-7"/></span><div><p className="text-xs font-bold uppercase tracking-widest text-teal-700">CHKDOOR</p><h1 className="text-xl font-bold">Administración de la plataforma</h1></div></div><div className="flex flex-wrap items-center gap-4 text-sm"><span className="text-gray-500">{email}</span><a href="/login?empresa=1" className="inline-flex items-center gap-1 text-teal-700"><ArrowLeft className="h-4 w-4"/>Mi empresa</a><button onClick={()=>void onSignOut()} className="inline-flex items-center gap-1"><LogOut className="h-4 w-4"/>Salir</button></div></div></header>
+  <main className="mx-auto max-w-7xl space-y-6 px-4 py-7 sm:px-6">
+   <p className="text-sm text-gray-600">Administra clientes, contratación y acceso al servicio. Las cortesías se registran por separado de los pagos reales.</p>
+   {overview&&<div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[[Building2,'Empresas',overview.summary.companies],[Users,'Colaboradores activos',overview.summary.employees],[CreditCard,'Empresas con pago vigente',overview.summary.paid],[ShieldCheck,'Suspendidas',overview.summary.suspended]].map(([Icon,label,value])=>{const MetricIcon=Icon as typeof Building2;return <div key={String(label)} className="rounded-2xl border bg-white p-5"><MetricIcon className="mb-3 h-5 w-5 text-teal-700"/><p className="text-3xl font-bold">{String(value)}</p><p className="mt-1 text-xs text-gray-500">{String(label)}</p></div>;})}</div>}
+   <section className="rounded-2xl border bg-white p-4 sm:p-6"><div className="mb-5 flex flex-wrap items-end justify-between gap-4"><form onSubmit={event=>{event.preventDefault();setSearch(query.trim());setPage(0);}} className="flex min-w-0 flex-1 items-end gap-2"><label className="min-w-0 flex-1 text-sm">Buscar empresa o correo<input className={field} value={query} onChange={event=>setQuery(event.target.value)} maxLength={120} placeholder="Nombre de empresa o correo"/></label><button aria-label="Buscar empresas" className="rounded-xl bg-teal-700 p-3 text-white"><Search className="h-5 w-5"/></button></form><label className="text-sm">Acceso<select className={field} value={filter} onChange={event=>{setFilter(event.target.value);setPage(0);}}><option value="">Todos</option>{['paid','manual','legacy','unpaid','suspended'].map(status=><option key={status} value={status}>{labels[status]}</option>)}</select></label><button onClick={()=>setRevision(value=>value+1)} disabled={loading} className="rounded-xl border px-4 py-2.5 text-sm">Actualizar</button></div>
+    {error&&<p role="alert" className="mb-4 text-sm text-red-700">{error}</p>}
+    {loading?<p role="status" className="py-8 text-sm text-gray-500">Cargando empresas…</p>:<><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b text-xs text-gray-500"><tr>{['Empresa','Propietario','Colaboradores','Acceso',''].map((label,index)=><th className="px-3 py-3" key={index}>{label}</th>)}</tr></thead><tbody>{overview?.companies.map(company=><tr key={company.id} className={`border-b last:border-0 ${selected===company.id?'bg-teal-50':''}`}><td className="px-3 py-4 font-semibold">{company.name}{company.archived_at&&<span className="mt-1 block text-xs font-normal text-gray-500">Archivada</span>}</td><td className="px-3 py-4 text-gray-600">{company.owner_email}</td><td className="px-3 py-4">{company.active_employees}</td><td className="px-3 py-4"><span className={`rounded-full px-2.5 py-1 text-xs ${company.entitlement.active?'bg-teal-50 text-teal-800':'bg-amber-50 text-amber-800'}`}>{labels[company.entitlement.status]??company.entitlement.status}</span></td><td className="px-3 py-4"><button disabled={busy} onClick={()=>openCompany(company)} className="font-semibold text-teal-700">Administrar</button></td></tr>)}</tbody></table></div>{overview?.companies.length===0&&<p className="py-8 text-center text-sm text-gray-500">No hay empresas con esos criterios.</p>}<div className="mt-4 flex items-center justify-between gap-3 text-sm"><p>{overview?.total??0} empresas · Página {page+1}</p><div className="flex gap-3"><button disabled={page===0} onClick={()=>setPage(value=>value-1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Anterior</button><button disabled={(page+1)*25>=(overview?.total??0)} onClick={()=>setPage(value=>value+1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Siguiente</button></div></div></>}
+   </section>
+   {selected&&<section className="rounded-2xl border bg-white p-5 sm:p-6" aria-label="Detalle de empresa">
+    {!detail&&!detailError&&<p role="status">Cargando detalle…</p>}
+    {detail&&<><h2 className="text-xl font-bold">{detail.organization.name}</h2><p className="mt-2 text-sm text-gray-600">{labels[detail.entitlement.status]} · {detail.entitlement.plan_id??'Paquete anterior'} · {detail.entitlement.status==='legacy'?'Sin cupo contratado':`${detail.entitlement.seats} colaboradores de cupo`}{detail.entitlement.paid_until?` · Vigente hasta ${date(detail.entitlement.paid_until)}`:''}</p>
+     {detail.registration&&<p className="mt-3 text-sm text-gray-600">Solicitud: {detail.registration.plan_id} · {detail.registration.employee_count} colaboradores · {labels[detail.registration.status]??detail.registration.status}. Contacto: {detail.registration.contact_email}{detail.registration.contact_phone?` · ${detail.registration.contact_phone}`:''}</p>}
+     <div className="mt-6 grid gap-6 lg:grid-cols-2"><div><h3 className="font-semibold">Accesos de la empresa</h3><ul className="mt-2 space-y-2 text-sm text-gray-600">{detail.members.map(member=><li key={member.email}>{member.email} · {labels[member.role]??member.role}</li>)}</ul><h3 className="mt-6 font-semibold">Suscripciones</h3>{detail.subscriptions.length===0?<p className="mt-2 text-sm text-gray-500">Sin suscripciones de Mercado Pago.</p>:detail.subscriptions.map(subscription=><p key={subscription.id} className="mt-2 text-sm text-gray-600">{subscription.plan_id} · {subscription.seats} colaboradores · {money(subscription.monthly_amount)}/mes · {labels[subscription.status]??subscription.status}</p>)}<h3 className="mt-6 font-semibold">Últimos pagos</h3>{detail.payments.length===0?<p className="mt-2 text-sm text-gray-500">Sin pagos registrados. Una cortesía o solicitud confirmada no acredita un cobro.</p>:<ul className="mt-2 space-y-2 text-sm text-gray-600">{detail.payments.map(payment=><li key={payment.provider_payment_id}>{money(payment.amount)} · {labels[payment.status]??payment.status} · Periodo hasta {date(payment.period_end)}</li>)}</ul>}</div>
+     <form onSubmit={event=>{event.preventDefault();setConfirm(true);}} className="space-y-4 rounded-2xl bg-slate-50 p-5"><h3 className="font-semibold">Administrar servicio</h3><label className="block text-sm">Acción<select disabled={busy||confirm} className={field} value={action} onChange={event=>setAction(event.target.value)}>{['grant_access','revoke_access','suspend','restore','confirm_registration'].map(value=><option key={value} value={value}>{labels[value]}</option>)}</select></label>
+      {action==='grant_access'&&<><label className="block text-sm">Paquete<select disabled={busy||confirm} className={field} value={plan} onChange={event=>setPlan(event.target.value)}><option value="basico">Básico</option><option value="empresa">Empresa</option><option value="corporativo">Corporativo</option></select></label><div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">Colaboradores<input required disabled={busy||confirm} className={field} type="number" min={1} max={plan==='basico'?25:100000} value={seats} onChange={event=>setSeats(Number(event.target.value))}/></label><label className="text-sm">Finaliza (hora local)<input required disabled={busy||confirm} className={field} type="datetime-local" value={ends} onChange={event=>setEnds(event.target.value)}/></label></div><p className="text-xs text-gray-500">La cortesía no genera pagos ni facturas y no sustituye un periodo ya pagado. Máximo un año.</p></>}
+      {action==='suspend'&&<p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Bloquea nuevas entradas y funciones del paquete. Se pueden terminar jornadas abiertas y consultar el historial. Esta acción no cancela cobros recurrentes en Mercado Pago.</p>}
+      {action==='revoke_access'&&<p className="text-xs text-gray-500">Retira solo la cortesía. Un periodo pagado o el acceso anterior pueden seguir vigentes; suspende el servicio para bloquearlo.</p>}
+      {action==='confirm_registration'&&<p className="text-xs text-gray-500">Actualiza el seguimiento comercial. No acredita un pago ni activa el servicio.</p>}
+      <label className="block text-sm">Motivo<textarea required minLength={5} maxLength={1000} disabled={busy||confirm} className={field} value={reason} onChange={event=>setReason(event.target.value)} placeholder="Motivo del cambio para el historial"/></label>
+      {!confirm?<button className="rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white">Revisar cambio</button>:<div className="rounded-xl border border-teal-200 bg-white p-4 text-sm"><p>Confirmar <strong>{labels[action]}</strong> para <strong>{detail.organization.name}</strong>{action==='grant_access'?` · ${plan}, ${seats} colaboradores, hasta ${date(new Date(ends).toISOString())}`:''}.</p><p className="mt-2 break-words text-gray-600">{reason}</p><div className="mt-3 flex gap-3"><button type="button" onClick={()=>void applyAction()} disabled={busy} className="rounded-lg bg-teal-700 px-3 py-2 font-semibold text-white disabled:opacity-50">{busy?'Guardando…':'Confirmar cambio'}</button><button type="button" disabled={busy} onClick={()=>setConfirm(false)}>Volver</button></div></div>}
+     </form></div>
+     <h3 className="mt-7 font-semibold">Historial de administración</h3>{detail.audit.length===0?<p className="mt-2 text-sm text-gray-500">Sin cambios administrativos registrados.</p>:<ul className="mt-3 space-y-3">{detail.audit.map(entry=><li key={entry.id} className="rounded-xl border p-3 text-sm"><p className="font-medium">{labels[entry.action]??entry.action} · {date(entry.created_at)}</p><p className="mt-1 break-words text-gray-600">{entry.reason}</p><p className="mt-1 text-xs text-gray-500">{entry.actor_email??'Administrador'}</p></li>)}</ul>}
+    </>}
+    {detailError&&<p role="alert" className="mt-4 text-sm text-red-700">{detailError}</p>}{notice&&<p role="status" className="mt-4 text-sm text-teal-700">{notice}</p>}
+   </section>}
+  </main>
+ </div>;
+}
