@@ -78,3 +78,7 @@ Consulta [Cobros con Mercado Pago](docs/COBROS-MERCADO-PAGO.md) para configurar 
 ## Administrador de plataforma
 
 El panel global está en `/plataforma`. El rol se asigna únicamente desde servidor a una cuenta confirmada; ser propietario de una empresa no concede ese acceso. Consulta [Administración de plataforma](docs/ADMINISTRACION-PLATAFORMA.md).
+
+## Vacaciones solicitadas por WhatsApp
+
+El trabajador puede iniciar una solicitud con `VACACIONES` y responder las fechas. El administrador revisa el periodo completo en Incidencias; una solicitud pendiente no justifica faltas. Consulta [Vacaciones por WhatsApp](docs/VACACIONES-WHATSAPP.md) para uso, permisos y despliegue.

@@ -47,3 +47,10 @@ test('ambiguous shifts require assignment and large inputs retain the last emplo
   assert.equal(result.desired.length,1100);
   assert.equal(result.desired.at(-1).employee_id,'e1099');
 });
+
+test('WhatsApp vacation requests excuse attendance only after approval', () => {
+ const leave={employee_id:'e',incident_date:'2026-11-05',source:'whatsapp',incident_type:'vacation'};
+ assert.equal(detectIncidents(snapshot({incidents:[{...leave,status:'open'}]})).desired[0].incident_type,'missing_check_in');
+ assert.equal(detectIncidents(snapshot({incidents:[{...leave,status:'excused'}]})).desired.length,0);
+ assert.equal(detectIncidents(snapshot({incidents:[{...leave,status:'resolved'}]})).desired[0].incident_type,'missing_check_in');
+});

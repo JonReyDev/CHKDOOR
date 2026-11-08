@@ -68,7 +68,8 @@ export interface AttendanceIncident {
   employee_id: string;
   incident_date: string;
   incident_type: "late_arrival" | "missing_check_in" | "missing_check_out" | "vacation" | "permission" | "early_departure" | "forgotten_record" | "sick_leave" | "other";
-  source?: "automatic" | "manual";
+  source?: "automatic" | "manual" | "whatsapp";
+  request_message_id?: string | null;
   scheduled_at: string;
   detected_at: string;
   related_entry_id: string | null;

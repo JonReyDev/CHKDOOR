@@ -223,7 +223,7 @@ export default {
           if (claimError) { results.push({ phone, status: "error", reason: "company_prompt_claim_failed" }); continue; }
           const choices = resolved.choices as Array<{ name: string; code: string }>;
           const list = choices.map(choice => `${choice.name}: #${choice.code}`).join("\n");
-          const instructions = `Tu teléfono está registrado en varias empresas o el código no corresponde a una relación activa. Indica la empresa en cada movimiento, por ejemplo ENTRADA #${choices[0]?.code ?? "CODIGO"}. También puedes usar SALIDA, PAUSA, PAUSA LIBRE y REANUDAR con el mismo código.\n${list}${resolved.total > choices.length ? "\nConsulta otros códigos con el administrador de tu empresa." : ""}`;
+          const instructions = `Tu teléfono está registrado en varias empresas o el código no corresponde a una relación activa. Indica la empresa en cada movimiento o solicitud, por ejemplo ENTRADA #${choices[0]?.code ?? "CODIGO"}. También puedes usar SALIDA, PAUSA, PAUSA LIBRE, REANUDAR o VACACIONES con el mismo código.\n${list}${resolved.total > choices.length ? "\nConsulta otros códigos con el administrador de tu empresa." : ""}`;
           const confirmation = await sendTextReply(message.from, instructions);
           if (confirmation.sent && confirmation.messageId) {
             const { error } = await ctx.supabaseAdmin.from("whatsapp_outbound_messages").upsert({ message_id: confirmation.messageId, recipient: phone, action: "company_selection", accepted_at: new Date().toISOString() }, { onConflict: "message_id" });
@@ -249,6 +249,33 @@ export default {
         continue;
       }
 
+      const vacationRelated = /^(?:(?:solicitar\s+)?vacaciones\b|cancelar[.!?]*$|[0-9]{1,4}[-/])/i.test(commandText);
+      if (vacationRelated) {
+        const { data: requestResult, error: requestError } = await ctx.supabaseAdmin.rpc("whatsapp_vacation_request", {
+          target_employee: employee.id, sender_phone: phone, provider_event: message.id,
+          event_at: new Date(messageSeconds * 1000).toISOString(), message_body: commandText,
+        });
+        if (requestError || !requestResult) { results.push({ phone, status: "error", reason: "vacation_request_failed" }); continue; }
+        if (["duplicate", "stale"].includes(requestResult.status)) { results.push({ phone, status: "duplicate", reason: "vacation_already_handled" }); continue; }
+        if (requestResult.status !== "unhandled") {
+          const suffix = companyCode ? ` #${companyCode}` : "";
+          const companyHint = companyCode ? ` Agrega #${companyCode} también a tus respuestas con fechas.` : "";
+          const messages: Record<string, string> = {
+            ask_start: `¿Qué fecha inician tus vacaciones? Responde DD/MM/AAAA. Después te pediré la fecha de término.${companyHint} Para salir de esta captura envía CANCELAR${suffix}.`,
+            ask_end: `Inicio solicitado: ${requestResult.starts_on}. ¿Qué fecha terminan? Responde DD/MM/AAAA.${companyHint}`,
+            submitted: `${employee.name}, recibimos tu solicitud de vacaciones del ${requestResult.starts_on} al ${requestResult.ends_on}. Quedó pendiente de autorización del administrador de tu empresa; todavía no está aprobada.`,
+            invalid_dates: `Revisa las fechas: usa DD/MM/AAAA, con término igual o posterior al inicio y un periodo máximo de 366 días. Puedes reiniciar con VACACIONES${suffix} o enviar VACACIONES DD/MM/AAAA AL DD/MM/AAAA${suffix}, sustituyendo las fechas.`,
+            conflict: "Ya existe una incidencia de vacaciones en alguna de esas fechas. No creé otra solicitud. Consulta al administrador de tu empresa.",
+            cancelled: "Se canceló la captura en curso. Las solicitudes ya enviadas no cambian; contacta al administrador si necesitas retirarlas.",
+            unavailable: "No se puede recibir esta solicitud por WhatsApp en este momento. Contacta al administrador de tu empresa para revisar tu acceso y registrar las vacaciones.",
+          };
+          const body = messages[requestResult.status];
+          if (!body) { results.push({ phone, status: "error", reason: "unexpected_vacation_result" }); continue; }
+          const confirmation = await reply(message.from, employee, "vacation_request", body, message.id);
+          results.push({ phone, employee: employee.name, status: confirmation.sent ? "vacation_request_received" : "vacation_confirmation_failed", reason: requestResult.status, confirmation });
+          continue;
+        }
+      }
       const parsed = parseAttendanceCommand(commandText);
       if (!parsed) {
         if (!text) { results.push({ phone, status: "ignored", reason: "unsupported_message" }); continue; }

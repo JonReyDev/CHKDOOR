@@ -1,0 +1,71 @@
+do $$
+declare owner_id uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid(); org_a uuid; org_b uuid; emp_a uuid:=gen_random_uuid(); emp_b uuid:=gen_random_uuid(); result jsonb; base_time timestamptz:=now(); absence uuid;
+begin
+ insert into auth.users(id,email,email_confirmed_at) values(owner_id,owner_id||'@test.invalid',now()),(outsider,outsider||'@test.invalid',now());
+ perform set_config('request.jwt.claim.sub',owner_id::text,true);
+ select id into org_a from public.register_organization('Vacation A','America/Mexico_City','empresa',2,'',owner_id||'@test.invalid','');
+ select id into org_b from public.register_organization('Vacation B','America/Mexico_City','empresa',2,'',owner_id||'@test.invalid','');
+ update public.billing_accounts set legacy_exempt=true where organization_id in (org_a,org_b);
+ insert into public.employees(id,name,phone,organization_id) values(emp_a,'Worker A','525500000001',org_a),(emp_b,'Worker B','525500000001',org_b);
+ result:=public.whatsapp_vacation_request(emp_a,'525500000001','begin',base_time,'VACACIONES');
+ if result->>'status'<>'ask_start' or exists(select 1 from public.attendance_incidents) then raise exception 'TEST FAILED: keyword created or approved leave'; end if;
+ result:=public.whatsapp_vacation_request(emp_a,'525500000001','invalid',base_time+interval '1 second','31/02/2026');
+ if result->>'status'<>'invalid_dates' then raise exception 'TEST FAILED: invalid calendar date accepted'; end if;
+ result:=public.whatsapp_vacation_request(emp_a,'525500000001','start',base_time+interval '2 seconds','16/11/2026');
+ if result->>'status'<>'ask_end' or result->>'starts_on'<>'2026-11-16' then raise exception 'TEST FAILED: start date not retained'; end if;
+ result:=public.whatsapp_vacation_request(emp_a,'525500000001','backwards',base_time+interval '3 seconds','15/11/2026');
+ if result->>'status'<>'invalid_dates' then raise exception 'TEST FAILED: backwards interval accepted'; end if;
+ result:=public.whatsapp_vacation_request(emp_a,'525500000001','end',base_time+interval '4 seconds','20/11/2026');
+ if result->>'status'<>'submitted' or (result->>'days')::integer<>5 then raise exception 'TEST FAILED: full period not submitted'; end if;
+ if (select count(*) from public.attendance_incidents where source='whatsapp' and status='open' and resolved_at is null and resolved_by is null)<>5 then raise exception 'TEST FAILED: request not entirely pending'; end if;
+ if exists(select 1 from public.clock_entries) then raise exception 'TEST FAILED: vacation created a punch'; end if;
+ result:=public.whatsapp_vacation_request(emp_a,'525500000001','end',base_time+interval '4 seconds','20/11/2026');
+ if result->>'status'<>'duplicate' or (select count(*) from public.attendance_incidents)<>5 then raise exception 'TEST FAILED: provider retry duplicated leave'; end if;
+ result:=public.whatsapp_vacation_request(emp_a,'525500000001','overlap',base_time+interval '5 seconds','VACACIONES DEL 18/11/2026 AL 22/11/2026');
+ if result->>'status'<>'conflict' or (select count(*) from public.attendance_incidents)<>5 then raise exception 'TEST FAILED: overlapping period partially inserted'; end if;
+ result:=public.whatsapp_vacation_request(emp_a,'525500000001','old',base_time-interval '1 hour','VACACIONES');
+ if result->>'status'<>'stale' then raise exception 'TEST FAILED: out-of-order message reset conversation'; end if;
+ result:=public.whatsapp_vacation_request(emp_a,'525500000001','restart',base_time+interval '10 seconds','VACACIONES');
+ update public.whatsapp_vacation_drafts set expires_at=now()-interval '1 minute' where employee_id=emp_a;
+ result:=public.whatsapp_vacation_request(emp_a,'525500000001','expired',base_time+interval '11 seconds','21/11/2026');
+ if result->>'status'<>'unhandled' then raise exception 'TEST FAILED: expired conversation consumed a date'; end if;
+ result:=public.whatsapp_vacation_request(emp_a,'525500000001','cancel',base_time+interval '12 seconds','CANCELAR');
+ if result->>'status'<>'cancelled' or (select count(*) from public.attendance_incidents)<>5 then raise exception 'TEST FAILED: cancel removed a submitted request'; end if;
+ result:=public.whatsapp_vacation_request(emp_a,'525500000002','wrong-phone',base_time+interval '13 seconds','VACACIONES 21/11/2026 AL 22/11/2026');
+ if result->>'status'<>'unavailable' then raise exception 'TEST FAILED: another phone requested leave'; end if;
+ result:=public.whatsapp_vacation_request(emp_b,'525500000001','company-b',base_time+interval '14 seconds','VACACIONES 21/11/2026 AL 22/11/2026');
+ if result->>'status'<>'submitted' or (select count(*) from public.attendance_incidents where organization_id=org_b and employee_id=emp_b and request_message_id='company-b')<>2 then raise exception 'TEST FAILED: companies mixed'; end if;
+ insert into public.attendance_incidents(organization_id,employee_id,incident_date,incident_type,scheduled_at) values(org_a,emp_a,'2026-11-16','missing_check_in','2026-11-16T14:00:00Z') returning id into absence;
+ if (select status from public.attendance_incidents where id=absence)<>'open' then raise exception 'TEST FAILED: pending vacation excused absence'; end if;
+ perform set_config('request.jwt.claim.sub',outsider::text,true);
+ begin
+  perform public.review_whatsapp_vacation_request('end','approved');
+  raise exception 'TEST FAILED: outsider approved leave';
+ exception when insufficient_privilege then null; end;
+ perform set_config('request.jwt.claim.sub',owner_id::text,true);
+ execute 'set local role authenticated';
+ begin
+  insert into public.attendance_incidents(organization_id,employee_id,incident_date,incident_type,source,request_message_id,scheduled_at) values(org_a,emp_a,'2026-11-30','vacation','whatsapp','end','2026-11-30T18:00:00Z');
+  raise exception 'TEST FAILED: client forged WhatsApp provenance';
+ exception when insufficient_privilege then null; end;
+ begin
+  update public.attendance_incidents set status='excused',resolved_at=now(),resolved_by=owner_id where request_message_id='end' and incident_date='2026-11-16';
+  raise exception 'TEST FAILED: partial client review';
+ exception when insufficient_privilege then null; end;
+ perform public.review_whatsapp_vacation_request('end','approved');
+ perform public.review_whatsapp_vacation_request('company-b','rejected');
+ execute 'reset role';
+ if (select count(*) from public.attendance_incidents where request_message_id='end' and status='excused' and resolved_by=owner_id)<>5 or (select status from public.attendance_incidents where id=absence)<>'excused' then raise exception 'TEST FAILED: approval not atomic or absence not covered'; end if;
+ if (select count(*) from public.attendance_incidents where request_message_id='company-b' and status='resolved' and resolution_note like 'Rechazada:%')<>2 then raise exception 'TEST FAILED: rejection not applied to full period'; end if;
+ begin
+  perform public.review_whatsapp_vacation_request('end','rejected');
+  raise exception 'TEST FAILED: stale review overwrote an approved decision';
+ exception when raise_exception then if sqlerrm like 'TEST FAILED:%' then raise; end if; end;
+ result:=public.whatsapp_vacation_request(emp_a,'525500000001','too-long',base_time+interval '18 seconds','VACACIONES 01/01/2026 AL 02/01/2027');
+ if result->>'status'<>'invalid_dates' then raise exception 'TEST FAILED: overlong period accepted'; end if;
+ if public.parse_whatsapp_date('29/02/2027') is not null or public.parse_whatsapp_date('2028-02-29')<>'2028-02-29'::date then raise exception 'TEST FAILED: leap-year validation'; end if;
+ update public.billing_accounts set legacy_exempt=false where organization_id=org_a;
+ result:=public.whatsapp_vacation_request(emp_a,'525500000001','unpaid',base_time+interval '20 seconds','VACACIONES');
+ if result->>'status'<>'unavailable' then raise exception 'TEST FAILED: premium access bypass'; end if;
+ if has_function_privilege('authenticated','public.whatsapp_vacation_request(uuid,text,text,timestamptz,text)','execute') or has_table_privilege('authenticated','public.whatsapp_vacation_drafts','SELECT') then raise exception 'TEST FAILED: client has server conversation privileges'; end if;
+end $$;

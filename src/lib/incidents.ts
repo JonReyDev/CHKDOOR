@@ -23,7 +23,7 @@ export function detectIncidents(snapshot: IncidentSnapshot) {
       covered.push({ employee_id: employee.id, incident_date: day });
       const schedule = scheduleFor(employee.id, day, schedules, assignments);
       if (!schedule) continue;
-      if (incidents.some((i) => i.employee_id === employee.id && i.incident_date === day && i.source === 'manual' && i.status === 'excused' && ['vacation', 'permission', 'sick_leave'].includes(i.incident_type))) continue;
+      if (incidents.some((i) => i.employee_id === employee.id && i.incident_date === day && ['manual', 'whatsapp'].includes(i.source) && i.status === 'excused' && ['vacation', 'permission', 'sick_leave'].includes(i.incident_type))) continue;
       const start = zonedDateTime(day, schedule.starts_at, zone).getTime();
       const end = zonedDateTime(schedule.ends_at <= schedule.starts_at ? offsetDate(day, 1) : day, schedule.ends_at, zone).getTime();
       const startDeadline = start + schedule.grace_minutes * 60000;

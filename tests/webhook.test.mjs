@@ -73,9 +73,9 @@ test('confirmations are linked to employee and company for delivery tracking',as
 });
 test('unknown commands send help without recording attendance, once per Meta event',async()=>{
  const app=setup({sending:true});
- const first=await app.handler(await request('VACACIONES'));
+ const first=await app.handler(await request('SOLICITUD NO SOPORTADA'));
  assert.equal((await first.json()).messages[0].status,'help_sent');
- await app.handler(await request('VACACIONES'));
+ await app.handler(await request('SOLICITUD NO SOPORTADA'));
  assert.equal(app.inserts.length,0); assert.equal(app.sends.length,1);
  assert.equal(app.sends[0].body.text.body,commandHelp);
  assert.equal(app.statuses[0].action,'help');
