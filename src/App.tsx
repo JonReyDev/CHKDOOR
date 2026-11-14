@@ -143,7 +143,7 @@ function App() {
   const companyView = (organizationId: string) => {
     const premium = (content: React.ReactNode) => <PremiumGate organizationId={organizationId} onConfigure={() => { setActive("company"); setActiveSection("Configuración"); }}>{content}</PremiumGate>;
     switch (active) {
-      case "dashboard": return <DashboardView userId={sessionUser.id} onViewRecords={() => { setActive("attendance"); setActiveSection("Registros"); }} key={organizationId} organizationId={organizationId} timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />;
+      case "dashboard": return <DashboardView onViewOvertime={() => { setOrganizationId(organizationId); localStorage.setItem("chkdoor-selected-organization-v1", organizationId); setActive("overtime"); setActiveSection("Horas extras"); }} userId={sessionUser.id} onViewRecords={() => { setActive("attendance"); setActiveSection("Registros"); }} key={organizationId} organizationId={organizationId} timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />;
       case "attendance": return null;
       case "employees": return <EmployeesView key={organizationId} organizationId={organizationId} employeeFlow={employeeFlow} />;
       case "schedules": return <SchedulesView timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} key={organizationId} organizationId={organizationId} />;

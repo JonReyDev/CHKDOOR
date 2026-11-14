@@ -1,10 +1,7 @@
-import ClockMark from "@/components/ClockMark";
-import ClickSpark from '@/components/react-bits/ClickSpark';
+import { useState } from 'react';
+import { ArrowUpRight, Clock3, MessageCircle, CheckCheck, CalendarDays, FileText, Users, Plus } from 'lucide-react';
 import SpotlightCard from '@/components/react-bits/SpotlightCard';
-import { useBrandMotion } from '@/hooks/useBrandMotion';
-import { useEffect, useState } from 'react';
-import { ArrowUpRight, ArrowRight, Clock3, MessageCircle, Check, CheckCheck, Menu, X, CalendarDays, FileText, Users, Plus } from 'lucide-react';
-import { hasSupabaseClientConfig, supabase } from '@/lib/supabase';
+import './landing-reference.css';
 import './landing.css';
 
 const functions = [
@@ -19,39 +16,43 @@ const faqs = [
   ['¿Esta demostración registra asistencia real?', 'No. La conversación de esta página es una simulación local con datos ficticios. No envía mensajes por WhatsApp ni guarda registros de personal.'],
 ];
 export default function LandingView() {
-  const motionRoot = useBrandMotion();
-  const [menu, setMenu] = useState(false);
-  const [signedIn, setSignedIn] = useState(false);
   const [action, setAction] = useState<'Entrada' | 'Salida'>('Entrada');
-  useEffect(() => {
-    if (!hasSupabaseClientConfig) return;
-    let active = true;
-    void supabase.auth.getSession().then(({ data }) => { if (active) setSignedIn(Boolean(data.session)); });
-    return () => { active = false; };
-  }, []);
-  const href = signedIn ? '/' : '/login?registro=1';
-  const cta = signedIn ? 'Ir a mi panel' : 'Comenzar con mi equipo';
-  return <div ref={motionRoot} className="chkdor-landing">
-    <a className="cd-skip" href="#contenido">Saltar al contenido</a>
-    <header className="cd-header"><div className="cd-wrap cd-nav">
-      <a href="#inicio" className="cd-brand" aria-label="CHKDor, inicio"><span className="brand-symbol"><ClockMark/></span>CHKDOR</a>
-      <nav aria-label="Navegación principal" className={menu ? 'cd-links is-open' : 'cd-links'}>
-        {[['#beneficios','La diferencia'],['#como-funciona','Cómo funciona'],['#preguntas','Preguntas']].map(([url,label])=><a key={url} href={url} onClick={()=>setMenu(false)}>{label}</a>)}
+  const href = '/login?registro=1';
+  const cta = 'Comenzar con mi equipo';
+  return <div className="reference-landing">
+  <a className="skip" href="#inicio">Ir al contenido</a>
+  <header className="site-header">
+    <div className="wrap header-inner">
+      <a className="brand" href="#inicio">
+        <img src="/landing/chkdor-emblema.png" width="192" height="192" alt="" />
+        <span>CHKDor</span>
+      </a>
+      <nav className="links" aria-label="Navegación principal">
+        <a href="#inicio">Inicio</a>
+        <a href="#beneficios">Funciones</a>
+        <a href="/login">Iniciar sesión</a>
+        <a className="button" href="#demo">Explorar la demo</a>
       </nav>
-      <a className="cd-login" href={signedIn ? '/' : '/login'}>{signedIn ? 'Mi panel' : 'Iniciar sesión'}<ArrowUpRight size={15}/></a>
-      <button className="cd-menu" onClick={()=>setMenu(!menu)} aria-expanded={menu} aria-label={menu ? 'Cerrar menú' : 'Abrir menú'}>{menu ? <X/>:<Menu/>}</button>
-    </div></header>
-    <main id="contenido">
-      <section id="inicio" className="cd-hero"><div className="cd-wrap cd-hero-grid">
-        <div className="cd-hero-copy"><p className="cd-eyebrow"><span/>RELOJ CHECADOR + WHATSAPP</p>
-          <h1><span className="motion-line">Tu equipo checa.</span>{' '}<br/><span className="motion-line">Tu empresa</span>{' '}<br/><em className="motion-line">avanza.</em></h1>
-          <p className="cd-intro">La asistencia de tu personal, más clara y más cerca. Organiza entradas, salidas y horarios con la facilidad de WhatsApp.</p>
-          <ClickSpark className="motion-spark" sparkColor={["#A8C61F", "#CC531B"]} sparkCount={5} sparkRadius={22} duration={350}><div className="cd-actions"><a className="cd-button" href={href}>{cta}<ArrowUpRight size={19}/></a><a className="cd-text-link" href="#demo">Explorar la demo<ArrowRight size={17}/></a></div></ClickSpark>
-          <p className="cd-small"><Check size={14}/> Tu equipo en WhatsApp. Tú, con la información a la mano.</p>
+    </div>
+  </header>
+
+  <main>
+    <section id="inicio" className="wrap hero" aria-labelledby="titulo-inicio">
+      <div className="hero-copy">
+        <p className="category">Reloj checador web</p>
+        <h1 id="titulo-inicio">De la primera entrada <span className="emphasis">al reporte de asistencia</span></h1>
+        <p>Con CHKDor puedes registrar entradas y salidas, gestionar horarios y consultar reportes de asistencia de tu equipo.</p>
+        <a className="button" href="#demo">Explorar la demo</a>
+      </div>
+      <figure className="hero-art">
+        <div className="hero-frame">
+          <img src="/landing/jornada-hero.webp" width="1122" height="1402" alt="" loading="eager" {...{ fetchpriority: "high" }} />
         </div>
-        <div className="cd-hero-art"><div className="cd-art-top"><span>PRECISIÓN QUE CONECTA.</span><span>01 / CHKDOR</span></div><div className="cd-logo-art cd-vector-logo" role="img" aria-label="CHKDor: reloj con manecillas animadas"><ClockMark mode="intro"/><span>CHKDOR</span></div><div className="cd-floating"><span className="cd-status"><Check size={15}/></span><div><strong>Una jornada, en orden.</strong><small>Cada registro cuenta.</small></div><Clock3 size={24}/></div><div className="cd-art-bottom"><span>TIEMPO BIEN REGISTRADO.</span><span>PERSONAS BIEN CONECTADAS.</span></div></div>
-      </div></section>
-      <div className="cd-ribbon"><div className="cd-wrap"><span>Menos tareas manuales.</span><span>Más claridad en la asistencia.</span><ArrowUpRight size={25}/></div></div>
+        <span className="photo-mark" aria-hidden="true"></span>
+      </figure>
+    </section>
+
+    <div className="chkdor-landing">
       <section id="beneficios" className="cd-section cd-wrap"><div className="cd-section-head"><p className="cd-eyebrow">LA DIFERENCIA CHKDOR</p><h2>Orden para tu empresa.{' '}<br/><span>Facilidad para tu equipo.</span></h2><p>Del primer registro al cierre de la jornada, reúne lo que necesitas para entender la asistencia de tu personal.</p></div>
         <div className="cd-features">{functions.map(({icon:Icon,n,title,text})=><SpotlightCard key={n} className="cd-feature-card" theme="light" spotlightColor="#275F98" proximity={0} intensity={0.3} grain={0}><div className="cd-feature-top"><Icon size={28}/><span>{n}</span></div><h3>{title}</h3><p>{text}</p></SpotlightCard>)}</div>
       </section>
@@ -71,6 +72,9 @@ export default function LandingView() {
       </section>
       <section id="preguntas" className="cd-faq cd-wrap"><div><p className="cd-eyebrow">TODO MÁS CLARO</p><h2>Buenas preguntas.{' '}<br/><span>Respuestas directas.</span></h2></div><div>{faqs.map(([q,a])=><details key={q}><summary>{q}<Plus size={19}/></summary><p>{a}</p></details>)}</div></section>
       <section className="cd-final"><div className="cd-wrap"><p className="cd-eyebrow">CADA REGISTRO CUENTA. CADA PERSONA TAMBIÉN.</p><h2>Haz espacio para{' '}<br/><em>lo que sigue.</em></h2><p>Empieza a organizar la asistencia de tu empresa con CHKDor.</p><a className="cd-button cd-button-light" href={href}>{cta}<ArrowUpRight size={20}/></a></div><span className="cd-final-clock" aria-hidden="true"><Clock3/></span></section>
-    </main><footer className="cd-wrap cd-footer"><a className="cd-brand" href="#inicio">CHKDOR</a><p>Claridad en cada registro.</p><a href="/privacy/">Privacidad<ArrowUpRight size={14}/></a><small>© {new Date().getFullYear()} CHKDor</small></footer>
-  </div>;
+    </div>
+  </main>
+
+  <div className="chkdor-landing"><footer className="cd-wrap cd-footer"><a className="cd-brand" href="#inicio">CHKDOR</a><p>Claridad en cada registro.</p><a href="/privacy/">Privacidad<ArrowUpRight size={14}/></a><small>© {new Date().getFullYear()} CHKDor</small></footer></div>
+</div>;
 }
