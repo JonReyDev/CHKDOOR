@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/query';
 import CompanyWhatsAppCode from "@/components/CompanyWhatsAppCode";
 import AnimatedModal from "@/components/AnimatedModal";
 import { explainDeliveryFailure, immediateDeliveryRetryAllowed } from "@/lib/whatsapp-delivery";
@@ -97,21 +98,17 @@ export default function EmployeesView({ organizationId, employeeFlow = null }: {
   const loadEmployees = useCallback(async () => {
     setLoading(true);
     setLoadError("");
-    const [employeeResult, profileResult] = await Promise.all([
-      supabase.from("employees").select("id,organization_id,name,phone,pin,active,role,created_at").eq("organization_id", organizationId).order("name"),
-      supabase.from("employee_profiles").select("employee_id,details").eq("organization_id", organizationId),
-    ]);
-    if (employeeResult.error) setLoadError(employeeResult.error.message);
-    if (profileResult.error) setLoadError(profileResult.error.message);
-    const departmentByEmployee = new Map((profileResult.data ?? []).map((profile) => {
-      const details = profile.details as { laboral?: { departamento?: string } } | null;
-      return [profile.employee_id, details?.laboral?.departamento ?? ""] as const;
-    }));
-    setEmployees(((employeeResult.data ?? []) as Employee[]).map((employee) => ({
-      ...employee,
-      department: departmentByEmployee.get(employee.id) ?? "",
-    })));
-    setLoading(false);
+    try {
+      const [employees, profiles] = await Promise.all([
+        allRows<Employee>((from,to)=>supabase.from("employees").select("id,organization_id,name,phone,pin,active,role,created_at").eq("organization_id",organizationId).order("name").order("id").range(from,to)),
+        allRows<{employee_id:string;details:{laboral?:{departamento?:string}}|null}>((from,to)=>supabase.from("employee_profiles").select("employee_id,details").eq("organization_id",organizationId).order("employee_id").range(from,to)),
+      ]);
+      const departments = new Map(profiles.map(profile=>[profile.employee_id,profile.details?.laboral?.departamento??""]));
+      setEmployees(employees.map(employee=>({...employee,department:departments.get(employee.id)??""})));
+    } catch (cause) {
+      setEmployees([]);
+      setLoadError(cause instanceof Error ? cause.message : "No se pudieron cargar todos los empleados.");
+    } finally { setLoading(false); }
   }, [organizationId]);
 
   useEffect(() => { void loadEmployees(); }, [loadEmployees]);
@@ -199,10 +196,11 @@ export default function EmployeesView({ organizationId, employeeFlow = null }: {
   }
 
   function exportEmployees() {
+    if (loading || loadError) return;
     const csvCell = (value: unknown) => `"${String(value ?? "").replace(/^[=+@\-\t\r]/, "'$&").replace(/"/g, '""')}"`;
     const rows = [
       ["Nombre", "Puesto", "WhatsApp", "Estado"],
-      ...employees.map((employee) => [employee.name, employee.role, employee.phone, employee.active ? "Activo" : "Baja"]),
+      ...filtered.map((employee) => [employee.name, employee.role, employee.phone, employee.active ? "Activo" : "Baja"]),
     ];
     const file = new Blob(["\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(file);
@@ -214,9 +212,10 @@ export default function EmployeesView({ organizationId, employeeFlow = null }: {
   }
 
   function exportEmployeeWorkbook() {
+    if (loading || loadError) return;
     const xmlEscape = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     const headers = ["Nombre", "Puesto", "WhatsApp", "Estado"];
-    const rows: unknown[][] = [headers, ...employees.map((employee) => [employee.name, employee.role, employee.phone, employee.active ? "Activo" : "Baja"])];
+    const rows: unknown[][] = [headers, ...filtered.map((employee) => [employee.name, employee.role, employee.phone, employee.active ? "Activo" : "Baja"])];
     const columnName = (index: number) => { let value = index + 1, name = ""; while (value) { const remainder = (value - 1) % 26; name = String.fromCharCode(65 + remainder) + name; value = Math.floor((value - 1) / 26); } return name; };
     const sheetRows = rows.map((row, rowIndex) => `<row r="${rowIndex + 1}">${row.map((value, columnIndex) => {
       const ref = `${columnName(columnIndex)}${rowIndex + 1}`;
@@ -313,7 +312,7 @@ export default function EmployeesView({ organizationId, employeeFlow = null }: {
           <h1 className="text-2xl font-bold text-gray-900">Empleados</h1>
           <p className="text-sm text-gray-500 mt-1">Administra a las personas que registran su asistencia</p>
         </div>
-        <div className="flex flex-wrap gap-2"><button onClick={exportEmployeeWorkbook} disabled={!employees.length} className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 disabled:opacity-50">Reporte Excel</button><button onClick={exportEmployees} disabled={!employees.length} className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 disabled:opacity-50">Reporte CSV</button><button onClick={() => { setImportError(""); setImportRows([]); setShowImport(true); }} className="inline-flex items-center gap-2 rounded-xl border border-teal-100 bg-white px-4 py-2.5 text-sm font-medium text-teal-700 hover:bg-teal-50"><Upload className="h-4 w-4" />Importar Excel</button><button onClick={() => { setEditing(null); setFormIntent("alta"); setShowForm(true); }} className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-teal-700"><UserPlus className="w-4 h-4" />Alta individual</button></div>
+        <div className="flex flex-wrap gap-2"><button onClick={exportEmployeeWorkbook} disabled={loading || Boolean(loadError) || !filtered.length} className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 disabled:opacity-50">Exportar resultados Excel</button><button onClick={exportEmployees} disabled={loading || Boolean(loadError) || !filtered.length} className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 disabled:opacity-50">Exportar resultados CSV</button><button onClick={() => { setImportError(""); setImportRows([]); setShowImport(true); }} className="inline-flex items-center gap-2 rounded-xl border border-teal-100 bg-white px-4 py-2.5 text-sm font-medium text-teal-700 hover:bg-teal-50"><Upload className="h-4 w-4" />Importar Excel</button><button onClick={() => { setEditing(null); setFormIntent("alta"); setShowForm(true); }} className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-teal-700"><UserPlus className="w-4 h-4" />Alta individual</button></div>
       </div>
 
       <CompanyWhatsAppCode organizationId={organizationId} />

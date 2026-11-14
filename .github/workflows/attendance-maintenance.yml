@@ -1,7 +1,5 @@
-name: Procesar incidencias
+name: Procesar incidencias (respaldo manual)
 on:
-  schedule:
-    - cron: '*/5 * * * *'
   workflow_dispatch:
 permissions: {}
 concurrency:

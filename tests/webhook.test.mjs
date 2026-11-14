@@ -237,3 +237,7 @@ for(const [type,field] of [['button',{button:{text:'SALIDA'}}],['interactive',{i
   assert.equal(app.sends.length,1);
  });
 }
+test('delivery callbacks retain the provider timestamp for atomic database ordering',async()=>{
+ const app=setup();const response=await app.handler(await request(null,undefined,[{id:'wamid.delivery',status:'read',timestamp:'1794650400'}]));
+ assert.equal(response.status,200);assert.equal(app.statuses[0].provider_status_at,new Date(1794650400*1000).toISOString());assert.equal(app.statuses[0].status_at,app.statuses[0].provider_status_at);
+});

@@ -50,12 +50,12 @@ Antes de publicar esta interfaz, aplica `supabase/migrations/20261029190000_comp
 
 Aplica la migración `supabase/migrations/20261105120000_attendance_processing.sql` y despliega las funciones `attendance-maintenance`, `whatsapp-send-welcome` y `whatsapp-webhook`. La protección de bajas se ejecuta en la base para todas las rutas: una pausa no cierra una jornada; las simulaciones y los movimientos anulados no cuentan como movimientos efectivos.
 
-La pantalla de Incidencias consulta el historial con paginación. La detección se ejecuta en `attendance-maintenance`, sin depender de un navegador abierto. El workflow `.github/workflows/attendance-maintenance.yml` la invoca cada cinco minutos y admite ejecución manual. Configura en los secretos de GitHub Actions:
+La pantalla de Incidencias consulta el historial con paginación. La detección se ejecuta en `attendance-maintenance`, sin depender de un navegador abierto. Supabase Cron la invoca cada cinco minutos con `pg_net` y credenciales en Vault. El workflow `.github/workflows/attendance-maintenance.yml` queda como recuperación manual. Consulta [Programación de incidencias](docs/PROGRAMADOR-INCIDENCIAS.md). Configura en los secretos de GitHub Actions:
 
 - `SUPABASE_URL`: URL del proyecto.
 - `SUPABASE_SECRET_KEY`: clave de servidor `sb_secret_…`, reconocida por `@supabase/server` en `SUPABASE_SECRET_KEYS`. Nunca uses una variable `VITE_` para ella.
 
-Las variables y plantillas de WhatsApp siguen configurándose en Supabase. El workflow solo llama a una función ya desplegada; no aplica migraciones ni despliega código. GitHub puede retrasar las ejecuciones programadas. Si se necesita una frecuencia garantizada, invoca el mismo endpoint desde el programador de infraestructura con el encabezado `apikey` y la misma clave.
+Las variables y plantillas de WhatsApp siguen configurándose en Supabase. El workflow solo llama a una función ya desplegada; no aplica migraciones ni despliega código. La frecuencia efectiva se consulta con `attendance_scheduler_health()`; revisa los estados HTTP además de que el trabajo Cron esté activo. Ningún programador garantiza puntualidad durante una interrupción de infraestructura.
 
 La detección reconcilia los últimos 14 días y resuelve también los retardos automáticos que dejaron de corresponder tras una corrección. Conserva las decisiones manuales. Los avisos nuevos se encolan solo si la hora programada está dentro de las últimas 24 horas; las reparaciones históricas no envían una ráfaga de mensajes antiguos. Cada aviso se reclama una sola vez antes de contactar a Meta. Si hay un timeout o un resultado ambiguo, no se reenvía automáticamente: revisa la entrega y usa el reintento manual de la incidencia cuando corresponda. Los trabajos `sending` sin finalizar requieren esa misma revisión. El proceso mantiene la recepción de empresas archivadas, conforme al comportamiento documentado arriba.
 
@@ -73,7 +73,7 @@ El lint de la raíz se limita al proyecto CHKDOOR: excluye los proyectos indepen
 
 ## Suscripciones y verificación del lanzamiento
 
-Consulta [Cobros con Mercado Pago](docs/COBROS-MERCADO-PAGO.md) para configurar secretos, webhooks, conciliación y condiciones de activación. `launch-readiness` y su workflow consultan configuración sin enviar mensajes. Las credenciales de cobro son exclusivamente de servidor.
+Consulta [Cobros manuales por SPEI](docs/COBROS-MANUALES-SPEI.md) para solicitudes de suscripción, autorización, datos bancarios y confirmación manual del pago. `launch-readiness` comprueba la configuración sin enviar mensajes ni cobrar. Mercado Pago queda desactivado para nuevas contrataciones.
 
 ## Administrador de plataforma
 

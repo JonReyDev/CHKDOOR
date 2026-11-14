@@ -137,14 +137,18 @@ export default {
         if (Array.isArray(value?.messages)) messages.push(...value.messages as MetaWebhookMessage[]);
         if (Array.isArray(value?.statuses)) {
           statusEvents += value.statuses.length;
-          for (const status of value.statuses as Array<{ id?: unknown; status?: unknown; errors?: unknown }>) {
+          for (const status of value.statuses as Array<{ id?: unknown; status?: unknown; errors?: unknown; timestamp?: unknown }>) {
             const state = typeof status.status === "string" ? status.status : "unknown";
+            if (!["sent", "delivered", "read", "failed"].includes(state)) continue;
+            const seconds = typeof status.timestamp === 'string' && /^\d+$/.test(status.timestamp) ? Number(status.timestamp) : NaN;
+            const providerTime = Number.isFinite(seconds) && seconds >= 0 && seconds <= 8640000000000 ? new Date(seconds * 1000).toISOString() : null;
             if (typeof status.id === "string" && status.id) {
               const { error } = await ctx.supabaseAdmin.from("whatsapp_outbound_messages").upsert({
                 message_id: status.id,
                 status: state,
                 errors: status.errors ?? null,
-                status_at: new Date().toISOString(),
+                status_at: providerTime ?? new Date().toISOString(),
+                provider_status_at: providerTime,
               }, { onConflict: "message_id" });
               if (error) {
                 persistenceFailed = true;

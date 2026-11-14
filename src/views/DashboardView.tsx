@@ -1,3 +1,4 @@
+import { currentPresence } from '@/lib/dashboard-presence';
 import SpotlightCard from "@/components/react-bits/SpotlightCard";
 import AnimatedMetric from "@/components/AnimatedMetric";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -38,6 +39,7 @@ export default function DashboardView({ organizationId, timeZone, onViewRecords,
   useEffect(() => { if (selectedCard) detailRef.current?.focus(); }, [selectedCard]);
   const [summary, setSummary] = useState<Summary | null>(null);
   const revealRoot = useReveal(".dashboard-card", summary !== null);
+  const [presentJourneys, setPresentJourneys] = useState<Journey[]>([]);
   const [journeys, setJourneys] = useState<Journey[]>([]);
   const [activeEmployeeIds, setActiveEmployeeIds] = useState<Set<string>>(new Set());
   const [employeeNames, setEmployeeNames] = useState<Record<string,string>>({});
@@ -55,12 +57,14 @@ export default function DashboardView({ organizationId, timeZone, onViewRecords,
         allRows<AttendanceIncident>((a,b) => supabase.from("attendance_incidents").select("*").eq("organization_id",organizationId).eq("incident_date",day).in("source",["manual","whatsapp"]).eq("status","excused").in("incident_type",["vacation","permission","sick_leave"]).order("id").range(a,b)),
       ]);
       const schedules=versions.map((v)=>({...v.snapshot,effective_from:v.effective_from,captured_at:v.captured_at}));
-      const today=calculateJourneys(entries,schedules,assignments,timeZone).filter((j)=>j.date===day);
+      const allJourneys=calculateJourneys(entries,schedules,assignments,timeZone);
+      const today=allJourneys.filter((j)=>j.date===day);
+      const currentlyPresent=currentPresence(allJourneys);
       const active=employees.filter((e)=>e.active);
       // A prior check-in only means the employee arrived; it does not mean they
       // are still present after they have checked out. Derive current presence
       // from the day's effective journey state instead.
-      const present=new Set(today.filter((journey)=>journey.checkIn&&!journey.checkOut).map((journey)=>journey.employeeId));
+      const present=new Set(currentlyPresent.map((journey)=>journey.employeeId));
       const arrived=new Set(today.filter((journey)=>journey.checkIn).map((journey)=>journey.employeeId));
       const onLeave=new Set(approvedLeave.map((incident)=>incident.employee_id));
       const absentList: Employee[]=[];let pending=false;let scheduled=false;
@@ -71,7 +75,7 @@ export default function DashboardView({ organizationId, timeZone, onViewRecords,
         if(onLeave.has(employee.id)||arrived.has(employee.id))continue;
         if(!ready)pending=true;else absentList.push(employee);
       }
-      setActiveEmployeeIds(new Set(active.map((employee) => employee.id)));setAbsentEmployees(absentList);setJourneys(today);setEmployeeNames(Object.fromEntries(employees.map((e)=>[e.id,e.name])));
+      setPresentJourneys(currentlyPresent);setActiveEmployeeIds(new Set(active.map((employee) => employee.id)));setAbsentEmployees(absentList);setJourneys(today);setEmployeeNames(Object.fromEntries(employees.map((e)=>[e.id,e.name])));
       setSummary({present:active.filter((e)=>present.has(e.id)).length,absent:absentList.length,late:new Set(today.filter((j)=>j.late).map((j)=>j.employeeId)).size,overtime:today.reduce((sum,j)=>sum+j.overtime,0),scheduled,pending});setError('');
     } catch(e){setError(e instanceof Error?e.message:'No se pudo cargar el resumen.');}
 
@@ -88,7 +92,7 @@ export default function DashboardView({ organizationId, timeZone, onViewRecords,
   }, [organizationId, loadDashboard]);
 
   const cards = summary ? [
-    { label: "Presentes", value: summary.present, detail: "Con entrada y sin salida registrada hoy", icon: Check, color: "bg-emerald-50 text-emerald-700" },
+    { label: "Presentes", value: summary.present, detail: "Con jornada abierta, incluida la iniciada ayer", icon: Check, color: "bg-emerald-50 text-emerald-700" },
     { label: "Ausentes", value: !summary.scheduled || summary.pending ? "—" : summary.absent, detail: !summary.scheduled ? "Sin jornada programada" : summary.pending ? "Se calcula al terminar la tolerancia de los turnos" : "Sin entrada registrada", icon: UserX, color: "bg-rose-50 text-rose-700" },
     { label: "Retardos", value: summary.scheduled ? summary.late : "—", detail: "Entradas después de la tolerancia", icon: AlarmClock, color: "bg-amber-50 text-amber-700" },
     { label: "Horas extras", value: formatHours(summary.overtime), detail: "Jornadas cerradas · por revisar en Reportes", icon: Clock3, color: "bg-blue-50 text-blue-700" },
@@ -111,7 +115,7 @@ export default function DashboardView({ organizationId, timeZone, onViewRecords,
           {summary.pending && <p role="status" className="mt-3 text-sm text-amber-700">Hay turnos dentro de la tolerancia. Solo se muestran las ausencias cuya tolerancia ya terminó.</p>}
           {absentEmployees.length ? <ul className="mt-4 divide-y divide-gray-100">{absentEmployees.map((employee) => <li key={employee.id} className="py-3 font-semibold text-gray-900">{employee.name}<span className="ml-3 text-sm font-normal text-rose-700">Sin entrada registrada</span></li>)}</ul> : <p className="mt-4 text-sm text-gray-500">{summary.scheduled ? "No hay empleados ausentes confirmados hoy." : "No hay jornadas programadas hoy."}</p>}
         </> : (() => {
-          const matching = journeys.filter((journey) => selectedCard === "Presentes" ? Boolean(journey.checkIn && !journey.checkOut && activeEmployeeIds.has(journey.employeeId)) : selectedCard === "Retardos" ? journey.late : journey.overtime > 0);
+          const matching = (selectedCard === "Presentes" ? presentJourneys : journeys).filter((journey) => selectedCard === "Presentes" ? Boolean(journey.checkIn && !journey.checkOut && activeEmployeeIds.has(journey.employeeId)) : selectedCard === "Retardos" ? journey.late : journey.overtime > 0);
           const ids = [...new Set(matching.map((journey) => journey.employeeId))];
           return ids.length ? <ul className="mt-4 divide-y divide-gray-100">{ids.map((id) => <li key={id} className="py-3 font-semibold text-gray-900">{employeeNames[id] ?? "Empleado"}<span className="ml-3 text-sm font-normal text-gray-600">{selectedCard === "Horas extras" ? formatHours(matching.filter((journey) => journey.employeeId === id).reduce((sum, journey) => sum + journey.overtime, 0)) : selectedCard === "Retardos" ? "Entrada después de la tolerancia" : "Con entrada y sin salida"}</span></li>)}</ul> : <p className="mt-4 text-sm text-gray-500">No hay {selectedCard.toLowerCase()} para mostrar hoy.</p>;
         })()}
