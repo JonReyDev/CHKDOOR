@@ -4,11 +4,11 @@ import BrandLogo from "@/components/BrandLogo";
 import LiveClock from "@/components/LiveClock";
 import { lazy, Suspense, useEffect, useState } from "react";
 import {
-  LayoutDashboard, Users, Clock, FileText,
-  Menu, X, Building2, LogOut, Plus, AlertTriangle, Settings,
+  LayoutDashboard, Users,
+  Menu, X, LogOut, Plus, AlertTriangle, Settings, Search, ChevronRight,
+  CalendarDays, ClipboardCheck, Timer, BarChart3, MessageSquareText, ShieldAlert, FileClock, TriangleAlert,
 } from "lucide-react";
 const PlatformAdminView = lazy(() => import("@/views/PlatformAdminView"));
-const WorkerJourneyView = lazy(() => import("@/views/WorkerJourneyView"));
 const DashboardView = lazy(() => import("@/views/DashboardView"));
 const EmployeesView = lazy(() => import("@/views/EmployeesView"));
 const RecordsView = lazy(() => import("@/views/RecordsView"));
@@ -26,24 +26,26 @@ type Tab = "dashboard" | "attendance" | "employees" | "schedules" | "incidents" 
 type EmployeeFlow = "alta" | "baja" | null;
 
 const navItems: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
-  { id: "dashboard", label: "Asistencias", icon: Clock },
-  { id: "attendance", label: "Registros", icon: FileText },
-  { id: "incidents", label: "Incidencias", icon: AlertTriangle },
-  { id: "schedules", label: "Horarios", icon: Clock },
-  { id: "overtime", label: "Horas extras", icon: Clock },
-  { id: "reports", label: "Reportes", icon: FileText },
-  { id: "audit", label: "Aclaraciones", icon: FileText },
-  { id: "attendance", label: "Registros irregulares", icon: AlertTriangle },
+  { id: "dashboard", label: "Asistencias", icon: LayoutDashboard },
+  { id: "attendance", label: "Registros", icon: FileClock },
+  { id: "incidents", label: "Incidencias", icon: TriangleAlert },
+  { id: "schedules", label: "Horarios", icon: CalendarDays },
+  { id: "overtime", label: "Horas extras", icon: Timer },
+  { id: "reports", label: "Reportes", icon: BarChart3 },
+  { id: "audit", label: "Aclaraciones", icon: MessageSquareText },
+  { id: "attendance", label: "Registros irregulares", icon: ShieldAlert },
   { id: "employees", label: "Empleados", icon: Users },
+  { id: "company", label: "Configuración", icon: Settings },
 ];
 
 function App() {
   const [active, setActive] = useState<Tab>("dashboard");
   const [activeSection, setActiveSection] = useState("Asistencias");
+  const [globalSearch, setGlobalSearch] = useState("");
   const [employeeFlow] = useState<EmployeeFlow>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sessionUser, setSessionUser] = useState<{ id: string; email?: string; companyName?: string; fullName?: string; requestedPlan?: string } | null>(null);
-  const [showLogin, setShowLogin] = useState(() => ["/login", "/mi-jornada", "/plataforma"].includes(window.location.pathname));
+  const [showLogin, setShowLogin] = useState(() => ["/login", "/plataforma"].includes(window.location.pathname));
   const [platformAccess, setPlatformAccess] = useState<{ userId: string; allowed: boolean; error: boolean } | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -55,7 +57,8 @@ function App() {
   const panelMotion = useReveal(".admin-main > .space-y-8, .admin-main > .space-y-6", Boolean(sessionUserId && organizationId), `${active}-${organizationId}`);
 
   useEffect(() => {
-    const handleNavigation = () => setShowLogin(["/login", "/mi-jornada", "/plataforma"].includes(window.location.pathname));
+    if (window.location.pathname === "/mi-jornada") window.history.replaceState(null, "", "/");
+    const handleNavigation = () => setShowLogin(["/login", "/plataforma"].includes(window.location.pathname));
     window.addEventListener("popstate", handleNavigation);
     return () => window.removeEventListener("popstate", handleNavigation);
   }, []);
@@ -122,12 +125,11 @@ function App() {
   if (authLoading || (sessionUser && !platformReady) || (sessionUser && organizationsLoading && !wantsPlatform)) {
     return <div className="flex min-h-screen items-center justify-center bg-gray-50"><div className="h-10 w-10 animate-spin rounded-full border-b-2 border-teal-600" /></div>;
   }
-  if (!sessionUser) return showLogin ? <AuthView worker={window.location.pathname === "/mi-jornada"} /> : <LandingView />;
+  if (!sessionUser) return showLogin ? <AuthView /> : <LandingView />;
   if (wantsPlatform) {
     if (!platformAccess?.allowed) return <main className="flex min-h-screen items-center justify-center bg-gray-50 p-6"><section className="max-w-md rounded-2xl border bg-white p-6"><h1 className="text-xl font-semibold">{platformAccess?.error ? "No se pudo verificar el acceso" : "Acceso restringido"}</h1><p className="mt-3 text-sm text-gray-600">Este panel es exclusivo del administrador de CHKDOOR.</p><a href="/login?empresa=1" className="mt-4 inline-block text-sm font-semibold text-teal-700">Volver a mi empresa</a><button onClick={signOut} className="ml-4 text-sm text-gray-500">Cerrar sesión</button></section></main>;
     return <Suspense fallback={<p role="status" className="p-8">Cargando administración…</p>}><PlatformAdminView email={sessionUser.email} onSignOut={signOut} /></Suspense>;
   }
-  if (window.location.pathname === "/mi-jornada") return <Suspense fallback={<p role="status" className="p-8">Cargando jornada…</p>}><WorkerJourneyView /></Suspense>;
   if (organizationLoadError) return <main className="flex min-h-screen items-center justify-center bg-gray-50 px-4"><section className="max-w-md rounded-2xl border border-red-100 bg-white p-6 shadow-sm"><h1 className="text-lg font-semibold text-gray-900">No se pudieron cargar tus empresas</h1><p className="mt-2 text-sm text-gray-600">{organizationLoadError}</p><button onClick={() => window.location.reload()} className="mt-4 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white">Volver a intentar</button><button onClick={signOut} className="ml-3 text-sm text-gray-500">Cerrar sesión</button></section></main>;
   if (organizations.length === 0 || showCreateOrganization) return <OrganizationSetupView
     initialCompanyName={organizations.length === 0 ? sessionUser.companyName : ""}
@@ -167,8 +169,10 @@ function App() {
     </div>;
   };
 
+  const searchMatches = navItems.filter((item) => globalSearch.trim() && item.label.toLowerCase().includes(globalSearch.trim().toLowerCase()));
+
   return (
-    <div className="admin-panel min-h-screen bg-gray-50 flex">
+    <div className="admin-panel min-h-screen flex">
       {/* Sidebar */}
       <aside
         className={`fixed lg:sticky top-0 left-0 z-40 h-screen w-64 bg-white border-r border-gray-100 flex flex-col transition-transform duration-300 ${
@@ -176,7 +180,7 @@ function App() {
         }`}
       >
         {/* Logo */}
-        <div className="flex items-center gap-3 px-5 h-16 border-b border-gray-100">
+        <div className="flex items-center gap-3 px-5 h-[76px] border-b border-gray-100">
           <BrandLogo live timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />
           <button
             onClick={() => setSidebarOpen(false)}
@@ -189,23 +193,26 @@ function App() {
 
         {/* Nav */}
         <nav className="flex-1 p-3 space-y-1 overflow-y-auto admin-side-nav">
+          <p className="px-3 pb-2 pt-4 text-[11px] font-semibold uppercase tracking-[.14em] text-gray-400">Espacio de trabajo</p>
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeSection === item.label;
             return (
-              <button
-                key={item.label}
-                aria-current={isActive ? "page" : undefined}
-                onClick={() => { setActive(item.id); setActiveSection(item.label); setSidebarOpen(false); }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                  isActive
-                    ? "bg-teal-50 text-teal-700"
-                    : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
-                }`}
-              >
-                <Icon className={`w-5 h-5 ${isActive ? "text-teal-600" : "text-gray-400"}`} />
-                {item.label}
-              </button>
+              <div key={item.label}>
+                {item.id === "company" && <p className="px-3 pb-2 pt-5 text-[11px] font-semibold uppercase tracking-[.14em] text-gray-400">General</p>}
+                <button
+                  aria-current={isActive ? "page" : undefined}
+                  onClick={() => { setActive(item.id); setActiveSection(item.label); setSidebarOpen(false); }}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                    isActive
+                      ? "bg-teal-50 text-teal-700"
+                      : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+                  }`}
+                >
+                  <Icon className={`w-5 h-5 ${isActive ? "text-teal-600" : "text-gray-400"}`} />
+                  {item.label}
+                </button>
+              </div>
             );
           })}
         </nav>
@@ -213,7 +220,6 @@ function App() {
         {/* Footer */}
         <div className="p-4 border-t border-gray-100">
           {platformAccess?.allowed && <a href="/plataforma" className="mb-3 block rounded-lg bg-teal-50 px-2 py-2 text-sm font-semibold text-teal-700">Administrar plataforma</a>}
-          <a href="/mi-jornada" className="mb-3 block px-2 text-sm text-teal-700">Mi jornada</a>
           <div className="mb-3 truncate text-xs text-gray-500" title={sessionUser.email}>{sessionUser.email}</div>
           <button onClick={signOut} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-xs text-gray-500 hover:bg-gray-50 hover:text-gray-800"><LogOut className="h-4 w-4" />Cerrar sesión</button>
           <div className="mt-3 flex items-center gap-2 text-xs text-gray-400">
@@ -233,9 +239,18 @@ function App() {
 
       {/* Main */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="panel-topbar hidden h-20 shrink-0 items-center justify-between border-b border-gray-100 bg-white px-8 lg:flex">
-          <div><p className="product-eyebrow">ESPACIO DE TRABAJO</p><span className="text-sm font-semibold text-gray-900">Reloj checador · CHKDor</span></div>
-          <div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-full bg-blue-50 font-bold text-blue-700">{(sessionUser.fullName || sessionUser.email || "A").charAt(0).toUpperCase()}</span><div><p className="text-sm font-semibold text-gray-900">{sessionUser.fullName || sessionUser.email}</p><p className="text-xs text-gray-500">Administración</p></div></div>
+        <header className="panel-topbar hidden h-[76px] shrink-0 items-center justify-between gap-5 border border-gray-100 bg-white px-7 lg:flex">
+          <div className="relative w-full max-w-[470px]">
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <input aria-label="Buscar secciones" value={globalSearch} onChange={(event) => setGlobalSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") setGlobalSearch(""); if (event.key === "Enter" && searchMatches[0]) { setActive(searchMatches[0].id); setActiveSection(searchMatches[0].label); setGlobalSearch(""); } }} placeholder="Buscar una sección" className="h-12 w-full rounded-full border-0 bg-gray-50 pl-11 pr-4 text-sm text-gray-800 outline-none ring-1 ring-transparent transition placeholder:text-gray-400 focus:bg-white focus:ring-[#275F98]/30" />
+            {searchMatches.length > 0 && <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-2xl border border-gray-100 bg-white p-1.5 shadow-xl">{searchMatches.map((match) => { const Icon = match.icon; return <button key={match.id} type="button" onClick={() => { setActive(match.id); setActiveSection(match.label); setGlobalSearch(""); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-gray-700 hover:bg-gray-50"><Icon className="h-4 w-4 text-[#275F98]" />{match.label}<ChevronRight className="ml-auto h-4 w-4 text-gray-400" /></button>; })}</div>}
+          </div>
+          <div className="flex shrink-0 items-center gap-4">
+            <select aria-label="Empresa" value={organizationId} onChange={(event) => { setOrganizationId(event.target.value); localStorage.setItem("chkdoor-selected-organization-v1", event.target.value); }} className="max-w-52 rounded-full border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700"><option value="all">Todas las empresas</option>{organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}{organization.archived_at ? " (Archivada)" : ""}</option>)}</select>
+            <LiveClock timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />
+            <span className="grid h-11 w-11 place-items-center rounded-full bg-[#dfe7fd] font-bold text-[#18359A]">{(sessionUser.fullName || sessionUser.email || "A").charAt(0).toUpperCase()}</span>
+            <div className="max-w-48"><p className="truncate text-sm font-semibold text-gray-900">{sessionUser.fullName || sessionUser.email}</p><p className="text-xs text-gray-500">Administración</p></div>
+          </div>
         </header>
 
         {/* Mobile header */}
@@ -253,15 +268,7 @@ function App() {
         </header>
 
         {/* Content */}
-        <main ref={panelMotion} className="admin-main flex-1 p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto w-full">
-          <div className="mb-5 hidden items-center justify-between gap-3 rounded-2xl border border-gray-100 bg-white px-4 py-3 shadow-sm lg:flex">
-            <label className="flex items-center gap-3 text-sm font-medium text-gray-600"><Building2 className="h-4 w-4 text-teal-600" /><span>Empresas</span><select aria-label="Empresas" value={organizationId} onChange={(event) => { setOrganizationId(event.target.value); localStorage.setItem("chkdoor-selected-organization-v1", event.target.value); }} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900"><option value="all">Todas las empresas</option>{organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}{organization.archived_at ? " (Archivada)" : ""}</option>)}</select></label>
-          </div>
-          <nav aria-label="Secciones del reloj checador" className="admin-top-nav mb-5 flex gap-1 overflow-x-auto border-b border-gray-200 bg-white px-2">
-            {navItems.map((item) => <button key={item.label} type="button" aria-current={activeSection === item.label ? "page" : undefined} onClick={() => { setActive(item.id); setActiveSection(item.label); }} className={`admin-top-nav-item whitespace-nowrap px-3 py-4 text-sm ${activeSection === item.label ? "is-active" : ""}`}>{item.label}</button>)}
-            <button type="button" aria-current={active === "company" ? "page" : undefined} onClick={() => { setActive("company"); setActiveSection("Configuración"); }} className={`admin-top-nav-settings ml-auto whitespace-nowrap px-3 py-4 text-sm ${active === "company" ? "is-active" : ""}`}><Settings className="mr-1 inline h-4 w-4"/>Configurar reloj</button>
-          </nav>
-          <div className="mb-5 flex justify-end"><LiveClock timeZone={organizations.find((organization) => organization.id === organizationId)?.time_zone ?? "America/Mexico_City"} /></div>
+        <main ref={panelMotion} className="admin-main flex-1 p-4 sm:p-6 lg:p-7 max-w-[1780px] mx-auto w-full">
           <Suspense fallback={<p role="status" className="p-8 text-gray-500">Cargando sección…</p>}>{currentView()}</Suspense>
         </main>
       </div>

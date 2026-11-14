@@ -39,8 +39,10 @@ export interface Employee {
   pin: string;
   active: boolean;
   role: string;
+  employee_number: string | null;
+  department: string;
+  work_center_id: string | null;
   created_at: string;
-  updated_at: string;
 }
 
 export interface ClockEntry {
@@ -50,6 +52,7 @@ export interface ClockEntry {
   type: "in" | "out" | "break_start" | "break_end";
   source: "whatsapp" | "manual";
   timestamp: string;
+  work_center_id: string | null;
   raw_message: string | null;
   created_at: string;
   is_demo?: boolean;
@@ -67,6 +70,8 @@ export interface AttendanceIncident {
   organization_id: string;
   employee_id: string;
   incident_date: string;
+  work_center_id: string | null;
+  work_center_assignment_reason?: string | null;
   incident_type: "late_arrival" | "missing_check_in" | "missing_check_out" | "vacation" | "permission" | "early_departure" | "forgotten_record" | "sick_leave" | "other";
   source?: "automatic" | "manual" | "whatsapp";
   request_message_id?: string | null;

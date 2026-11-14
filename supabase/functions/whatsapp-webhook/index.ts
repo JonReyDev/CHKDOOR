@@ -15,6 +15,7 @@ interface MetaWebhookMessage {
 }
 
 interface MetaWebhookValue {
+  metadata?: { phone_number_id?: unknown };
   messages?: unknown;
   statuses?: unknown;
 }
@@ -120,6 +121,8 @@ export default {
     if (!await isValidMetaSignature(body, request.headers.get("x-hub-signature-256"))) {
       return json({ error: "Invalid Meta webhook signature." }, 401);
     }
+    const expectedPhoneNumberId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID")?.trim();
+    if (!expectedPhoneNumberId) return json({ error: "The configured WhatsApp sender is missing." }, 503);
 
     let payload: MetaWebhookPayload;
     try {
@@ -134,6 +137,10 @@ export default {
     for (const entry of payload.entry ?? []) {
       for (const change of entry.changes ?? []) {
         const value = change.value;
+        if (value?.metadata?.phone_number_id !== expectedPhoneNumberId) {
+          console.warn("whatsapp_event_ignored_wrong_recipient");
+          continue;
+        }
         if (Array.isArray(value?.messages)) messages.push(...value.messages as MetaWebhookMessage[]);
         if (Array.isArray(value?.statuses)) {
           statusEvents += value.statuses.length;

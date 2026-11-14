@@ -1,6 +1,7 @@
-import { Check } from "lucide-react";
+import { ArrowRight, Check, Sparkles, Users } from "lucide-react";
+import { useState } from "react";
 
-import { PLANS } from "@/lib/plans";
+import { monthlyPrice, PLANS } from "@/lib/plans";
 
 type PricingSectionProps = {
   href: string;
@@ -8,51 +9,55 @@ type PricingSectionProps = {
 };
 
 export default function PricingSection({ href, signedIn }: PricingSectionProps) {
+  const plan = PLANS[0];
+  const [employeeCount, setEmployeeCount] = useState(10);
+
   return (
-    <section id="precios" className="scroll-mt-20 bg-[#fffaf8] py-20 sm:py-24">
-      <div className="mx-auto max-w-7xl px-5 sm:px-8">
-        <div className="mx-auto max-w-2xl text-center">
-          <p className="text-xs font-bold uppercase tracking-[.18em] text-[#4C9FAD]">Precios</p>
-          <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Paga solo por quien checa</h2>
-        </div>
-        <div className="mt-12 grid grid-cols-1 gap-5 md:grid-cols-3">
-          {PLANS.map((plan) => (
-            <article
-              key={plan.name}
-              className={`flex flex-col rounded-2xl border bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:p-8 ${
-                plan.featured
-                  ? "border-[#4C9FAD] ring-2 ring-[#4C9FAD]/20"
-                  : "border-[#68192F]/10"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-lg font-bold">{plan.name}</h3>
-                {plan.featured && (
-                  <span className="rounded-full bg-[#4C9FAD]/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#286674]">
-                    Más elegido
-                  </span>
-                )}
+    <section id="precios" className="cd-pricing scroll-mt-20">
+      <div className="cd-wrap">
+        <header className="cd-pricing-head">
+          <p className="cd-eyebrow"><span /> Precios claros</p>
+          <h2>Todo tu equipo. Un solo precio.</h2>
+          <p>Asistencia y operación de personal sin paquetes complicados.</p>
+        </header>
+        <article className="cd-pricing-card is-featured">
+          <div className="cd-pricing-card-main">
+            <div className="cd-pricing-card-head">
+              <div>
+                <span className="cd-pricing-kicker">Un plan para crecer</span>
+                <h3>{plan.name}</h3>
               </div>
-              <p className="pt-6 text-4xl font-extrabold tracking-tight">{plan.price}</p>
-              <p className="pt-1 text-sm text-[#68192F]/60">{plan.note}</p>
-              <ul className="flex-1 space-y-3 pt-6">
-                {plan.items.map((item) => (
-                  <li key={item} className="flex items-start gap-2 text-sm">
-                    <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[#4C9FAD]" />
-                    {item}
-                  </li>
-                ))}
-              </ul>
-              <a
-                href={signedIn ? href : `/login?registro=1&plan=${plan.id}`}
-                className="mt-8 inline-flex min-h-11 items-center justify-center rounded-xl bg-[#68192F] px-4 text-sm font-bold text-white transition hover:bg-[#521326]"
-                aria-label={`${signedIn ? "Ir al panel" : "Comenzar"} con el plan ${plan.name}`}
-              >
-                {signedIn ? "Ir al panel" : "Comenzar"}
-              </a>
-            </article>
-          ))}
-        </div>
+              <span className="cd-pricing-popular"><Sparkles aria-hidden="true" /> Todo incluido</span>
+            </div>
+            <p className="cd-pricing-description">Todas las herramientas de CHKDor para llevar el control de tu equipo.</p>
+            <p className="cd-pricing-price"><span>$</span>249</p>
+            <p className="cd-pricing-note">MXN al mes · IVA incluido</p>
+            <div className="cd-pricing-included"><Users aria-hidden="true" /><strong>Hasta 10 colaboradores incluidos</strong></div>
+            <div className="cd-pricing-calculator">
+              <label htmlFor="pricing-employee-count">¿Cuántas personas tiene tu equipo?</label>
+              <input id="pricing-employee-count" type="number" inputMode="numeric" min={1} max={100000} value={employeeCount} onChange={(event) => setEmployeeCount(Math.min(100000, Math.max(1, Number(event.target.value) || 1)))} />
+              <div className="cd-pricing-total" aria-live="polite"><span>Total mensual estimado</span><strong>${monthlyPrice(employeeCount).toLocaleString("es-MX")} <small>MXN</small></strong></div>
+              <p>IVA incluido · {employeeCount <= 10 ? "Hasta 10 colaboradores" : `${employeeCount - 10} colaborador${employeeCount - 10 === 1 ? " adicional" : "es adicionales"} a $29 cada uno`}</p>
+            </div>
+            <a href={signedIn ? href : `/login?registro=1&plan=empresa&colaboradores=${employeeCount}`} className="cd-pricing-button" aria-label={signedIn ? "Ir al panel de CHKDor" : "Comenzar con CHKDor"}>
+              {signedIn ? "Ir al panel" : "Crear cuenta y ver mi total"}<ArrowRight aria-hidden="true" />
+            </a>
+            <p className="cd-pricing-footnote">Pago mensual recurrente con Mercado Pago</p>
+          </div>
+          <div className="cd-pricing-benefits">
+            <p>Incluido en tu plan</p>
+            <ul className="cd-pricing-items">
+              {plan.items.slice(0, 4).map((item) => (
+                <li key={item}><span><Check aria-hidden="true" /></span>{item}</li>
+              ))}
+            </ul>
+            <div className="cd-pricing-extra">
+              <span className="cd-pricing-extra-mark">+</span>
+              <div><strong>¿Tu equipo crece?</strong><p>Desde la persona 11, agrega colaboradores por <b>$29 MXN al mes</b> cada uno, IVA incluido.</p></div>
+            </div>
+          </div>
+        </article>
+        <p className="cd-pricing-clarity">Autoriza la suscripción en Mercado Pago; los cobros y renovaciones se procesan automáticamente.</p>
       </div>
     </section>
   );

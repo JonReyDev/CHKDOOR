@@ -3,7 +3,7 @@ import { zonedDateTime } from './utils.ts';
 export type Punch = { id: string; employee_id: string; type: 'in' | 'out' | 'break_start' | 'break_end'; timestamp: string; is_demo?: boolean; raw_message?: string | null; break_paid?: boolean; source?: string; correction_of_entry_id?: string | null };
 export type Schedule = { id?: string; name: string; weekday: number; starts_at: string; ends_at: string; grace_minutes: number; lunch_minutes: number; lunch_paid?: boolean; active: boolean; effective_from?: string; captured_at?: string };
 export type Assignment = { employee_id: string; schedule_name: string; starts_on: string; ends_on: string | null };
-export type Journey = { id: string; employeeId: string; date: string; checkIn: string; checkOut: string; worked: number | null; breakHours: number; ordinary: number; overtime: number; double: number; triple: number; segments: { date: string; hours: number }[]; nightWorked: number; kind: 'diurna' | 'nocturna' | 'mixta'; dailyLimit: number; weeklyLimit: number; late: boolean; source: string; warnings: string[] };
+export type Journey = { id: string; employeeId: string; date: string; checkIn: string; checkOut: string; worked: number | null; breakHours: number; ordinary: number; overtime: number; double: number; triple: number; segments: { date: string; hours: number }[]; allocations: { date: string; worked: number; ordinary: number; overtime: number; double: number; triple: number }[]; nightWorked: number; kind: 'diurna' | 'nocturna' | 'mixta'; dailyLimit: number; weeklyLimit: number; late: boolean; source: string; warnings: string[] };
 export const dateAt = (instant: string | Date, zone: string) => new Date(instant).toLocaleDateString('sv-SE', { timeZone: zone });
 export const offsetDate = (date: string, n: number) => { const d = new Date(`${date}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 export function weekStart(date: string) { return offsetDate(date, -(new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7); }
@@ -43,7 +43,7 @@ export function calculateJourneys(punches: Punch[], schedules: Schedule[], assig
     let opened: Punch | undefined;
     let pause: Punch | undefined;
     let unpaid = 0; let unpaidNight = 0; let unpaidIntervals: [number,number][] = []; let warnings: string[] = [];
-    const openRow = (entry: Punch, warning: string) => rows.push({ id: entry.id, employeeId, date: dateAt(entry.timestamp, zone), checkIn: entry.type === 'in' ? entry.timestamp : '', checkOut: entry.type === 'out' ? entry.timestamp : '', worked: null, breakHours: 0, ordinary: 0, overtime: 0, double: 0, triple: 0, segments: [], nightWorked: 0, kind: 'diurna', dailyLimit: 8, weeklyLimit: weeklyLimit(Number(dateAt(entry.timestamp, zone).slice(0,4))), late: (() => { const s=scheduleFor(employeeId,dateAt(entry.timestamp,zone),schedules,assignments); return entry.type==='in' && !!s && ms(entry.timestamp)>zonedDateTime(dateAt(entry.timestamp,zone),s.starts_at,zone).getTime()+s.grace_minutes*60000; })(), source: entry.source ?? '', warnings: [warning] });
+    const openRow = (entry: Punch, warning: string) => rows.push({ id: entry.id, employeeId, date: dateAt(entry.timestamp, zone), checkIn: entry.type === 'in' ? entry.timestamp : '', checkOut: entry.type === 'out' ? entry.timestamp : '', worked: null, breakHours: 0, ordinary: 0, overtime: 0, double: 0, triple: 0, segments: [], allocations: [], nightWorked: 0, kind: 'diurna', dailyLimit: 8, weeklyLimit: weeklyLimit(Number(dateAt(entry.timestamp, zone).slice(0,4))), late: (() => { const s=scheduleFor(employeeId,dateAt(entry.timestamp,zone),schedules,assignments); return entry.type==='in' && !!s && ms(entry.timestamp)>zonedDateTime(dateAt(entry.timestamp,zone),s.starts_at,zone).getTime()+s.grace_minutes*60000; })(), source: entry.source ?? '', warnings: [warning] });
     for (const p of punches.filter((p) => p.employee_id === employeeId && !p.is_demo && !p.raw_message?.startsWith('[SIMULACIÓN]')).sort((a,b) => ms(a.timestamp) - ms(b.timestamp) || a.id.localeCompare(b.id))) {
       if (p.type === 'in') {
         if (opened) openRow(opened, 'Entrada sin salida; requiere corrección');
@@ -79,7 +79,7 @@ export function calculateJourneys(punches: Punch[], schedules: Schedule[], assig
         const excluded=unpaidIntervals.reduce((sum,[a,b])=>sum+Math.max(0,Math.min(finish,b)-Math.max(cursor,a)),0);
         segments.push({date:segmentDay,hours:Math.max(0,(finish-cursor-excluded)/3600000)});cursor=finish;
       }
-      rows.push({ id: opened.id, employeeId, date, checkIn: opened.timestamp, checkOut: p.timestamp, worked, breakHours: unpaid, ordinary: Math.min(worked, Math.max(0, Math.min(planned, dailyLimit))), overtime: 0, double: 0, triple: 0, segments, nightWorked: night, kind, dailyLimit, weeklyLimit: weeklyLimit(Number(date.slice(0,4))), late: Boolean(schedule && start > zonedDateTime(date, schedule.starts_at, zone).getTime() + schedule.grace_minutes * 60_000), source: opened.source ?? '', warnings });
+      rows.push({ id: opened.id, employeeId, date, checkIn: opened.timestamp, checkOut: p.timestamp, worked, breakHours: unpaid, ordinary: Math.min(worked, Math.max(0, Math.min(planned, dailyLimit))), overtime: 0, double: 0, triple: 0, segments, allocations: [], nightWorked: night, kind, dailyLimit, weeklyLimit: weeklyLimit(Number(date.slice(0,4))), late: Boolean(schedule && start > zonedDateTime(date, schedule.starts_at, zone).getTime() + schedule.grace_minutes * 60_000), source: opened.source ?? '', warnings });
       opened = undefined;
     }
     if (opened) openRow(opened, 'Jornada abierta');
@@ -109,6 +109,7 @@ export function calculateJourneys(punches: Punch[], schedules: Schedule[], assig
       const extra=weeklyExtra.get(weekKey)??0;
       const doubled=Math.max(0,Math.min(extraHours,doubleLimit(year)-extra));
       row.ordinary+=ordinary;row.overtime+=extraHours;row.double+=doubled;row.triple+=extraHours-doubled;
+      row.allocations.push({date:segment.date,worked:segment.hours,ordinary,overtime:extraHours,double:doubled,triple:extraHours-doubled});
       weeklyOrdinary.set(weekKey,used+ordinary);weeklyExtra.set(weekKey,extra+extraHours);
       const dates=extraDays.get(weekKey)??new Set<string>();
       if(extraHours>0)dates.add(row.date);

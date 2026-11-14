@@ -1,54 +1,168 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { monthlyPrice } from '@/lib/plans';
 
 type Entitlement = { active: boolean; legacy?: boolean; manual?: boolean; status?: string; seats: number; paid_until?: string };
-type SubscriptionRequest = {id:string;status:string;plan_id:string;seats:number;monthly_amount:number;review_note:string};
-type Bank = { bank: string; beneficiary: string; clabe: string; instructions: string };
+type Contract = { status: string; payment_method: string; seats: number; monthly_amount: number };
+type SpeiRequest = { id: string; status: string; plan_id: string; seats: number; monthly_amount: number; created_at: string };
+type BankDetails = { bank: string; beneficiary: string; clabe: string; instructions: string };
+
+const supportEmail = 'jreyesdev11@gmail.com';
+
 export default function BillingPanel({ organizationId, owner }: { organizationId: string; owner: boolean }) {
   const [access, setAccess] = useState<Entitlement | null>(null);
-  const [bank, setBank] = useState<Bank | null>(null);
-  const [request, setRequest] = useState<SubscriptionRequest | null>(null);
-  const [notice, setNotice] = useState('');
-  const [plan, setPlan] = useState('empresa');
+  const [legacyContract, setLegacyContract] = useState<Contract | null>(null);
+  const [speiRequest, setSpeiRequest] = useState<SpeiRequest | null>(null);
+  const [bank, setBank] = useState<BankDetails | null>(null);
   const [seats, setSeats] = useState(1);
   const [revision, setRevision] = useState(0);
-  const [busy, setBusy] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [cancelConfirm, setCancelConfirm] = useState(false);
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [speiDetailsOpen, setSpeiDetailsOpen] = useState(false);
+  const [serviceTermsAccepted, setServiceTermsAccepted] = useState(false);
+  const [serviceTermsSaving, setServiceTermsSaving] = useState(false);
+  const [acceptedDocuments, setAcceptedDocuments] = useState<string[]>([]);
+
   useEffect(() => {
     let cancelled = false;
-    setBusy(true);
+    setLoading(true);
     void Promise.all([
       supabase.rpc('my_billing_entitlement', { target_org: organizationId }),
-      supabase.from('billing_spei_settings').select('bank,beneficiary,clabe,instructions').eq('id', true).maybeSingle(),
-      supabase.from('billing_spei_requests').select('id,status,plan_id,seats,monthly_amount,review_note').eq('organization_id', organizationId).order('created_at', {ascending:false}).limit(1),
-      supabase.from('organization_registrations').select('plan_id,employee_count').eq('organization_id', organizationId).maybeSingle(),
-    ]).then(([entitlement, settings, requests, registration]) => {
+      supabase.from('billing_subscriptions').select('status,payment_method,seats,monthly_amount').eq('organization_id', organizationId).eq('payment_method', 'mercadopago').in('status', ['creating', 'pending', 'authorized', 'paused']).order('created_at', { ascending: false }).limit(10),
+      supabase.from('organization_registrations').select('employee_count').eq('organization_id', organizationId).maybeSingle(),
+      supabase.from('billing_spei_requests').select('id,status,plan_id,seats,monthly_amount,created_at').eq('organization_id', organizationId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+    ]).then(async ([entitlement, subscriptions, registration, request]) => {
       if (cancelled) return;
-      setBusy(false);
-      if (entitlement.error || settings.error || requests.error || registration.error) { setError('No se pudieron consultar los pagos. Vuelve a intentar.'); return; }
-      setError(''); setAccess(entitlement.data); setBank(settings.data); setRequest(requests.data?.[0] ?? null);
-      const selectedPlan = requests.data?.[0]?.plan_id ?? entitlement.data?.plan_id ?? registration.data?.plan_id ?? 'empresa';
-      setPlan(selectedPlan);
-      setSeats(requests.data?.[0]?.seats ?? (entitlement.data?.active && !entitlement.data?.legacy ? entitlement.data.seats : registration.data?.employee_count ?? 1));
+      if (entitlement.error || subscriptions.error || registration.error || request.error) {
+        setLoading(false); setError('No se pudo consultar la suscripción. Vuelve a intentar.'); return;
+      }
+      const currentRequest = request.data as SpeiRequest | null;
+      let bankDetails: BankDetails | null = null;
+      let bankReadFailed = false;
+      if (currentRequest?.status === 'approved') {
+        const result = await supabase.from('billing_spei_settings').select('bank,beneficiary,clabe,instructions').eq('id', true).maybeSingle();
+        bankReadFailed = Boolean(result.error);
+        bankDetails = result.data as BankDetails | null;
+      }
+      if (cancelled) return;
+      setLoading(false);
+      setError(bankReadFailed ? 'No se pudieron consultar los datos SPEI. Contacta a soporte.' : ''); setAccess(entitlement.data); setSpeiRequest(currentRequest); setBank(bankDetails);
+      setLegacyContract(subscriptions.data?.[0] ?? null);
+      setSeats(currentRequest?.seats ?? (entitlement.data?.active && !entitlement.data?.legacy ? entitlement.data.seats : registration.data?.employee_count ?? 1));
       if (revision > 0) window.dispatchEvent(new Event('billing-updated'));
     });
     return () => { cancelled = true; };
   }, [organizationId, revision]);
-  const valid = Number.isInteger(seats) && seats >= 1 && seats <= (plan === 'basico' ? 25 : 100000);
-  return <section className="rounded-2xl border border-teal-100 bg-white p-5 sm:p-6">
-    <h2 className="font-semibold text-gray-900">Paquete y pagos por SPEI</h2>
-    <p className="mt-2 text-sm text-gray-600">{access?.status === 'suspended' ? 'Servicio suspendido. Contacta a administración.' : access?.legacy ? 'Tu empresa conserva su acceso anterior.' : access?.active ? `${access.manual ? 'Acceso de cortesía · ' : ''}${access.seats} colaboradores · Vigente hasta ${access.paid_until ? new Date(access.paid_until).toLocaleDateString('es-MX') : '—'}` : 'Sin periodo pagado vigente. La administración activa el servicio después de verificar la transferencia.'}</p>
-    <p className="mt-2 text-sm text-gray-600">El pago es manual por transferencia SPEI. Cada pago cubre un mes; no hay cargos automáticos.</p>
-    {request && <div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm"><p className="font-semibold">{{pending:'Solicitud enviada · pendiente de autorización',approved:'Solicitud autorizada · pendiente de transferencia',paid:'Pago verificado por administración',rejected:'Solicitud no autorizada'}[request.status] ?? request.status}</p><p>{request.plan_id} · {request.seats} colaboradores · ${Number(request.monthly_amount).toLocaleString('es-MX')} MXN / mes</p>{request.review_note && <p className="mt-2">{request.review_note}</p>}</div>}
-    {owner && <div className="mt-4 space-y-4">
-      {(!request || ['paid','rejected'].includes(request.status)) && <><div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">Paquete<select value={plan} onChange={event => setPlan(event.target.value)} className="mt-1 block w-full rounded-xl border p-2.5"><option value="basico">Básico · $29 MXN por colaborador / mes</option><option value="empresa">Empresa · $45 MXN por colaborador / mes</option><option value="corporativo">Corporativo · Cotización</option></select></label><label className="text-sm">Colaboradores<input type="number" min={1} max={plan === 'basico' ? 25 : 100000} value={seats} onChange={event => setSeats(Number(event.target.value))} className="mt-1 block w-full rounded-xl border p-2.5" /></label></div>
-      {plan === 'corporativo' ? <p className="text-sm text-gray-600">Contacta a administración para cotizar tu paquete.</p> : valid ? <p className="text-sm">Importe mensual: <strong>${((plan === 'basico' ? 29 : 45) * seats).toLocaleString('es-MX')} MXN</strong>. Envía la solicitud para que administración la revise.</p> : <p role="alert" className="text-sm text-red-700">Introduce una cantidad válida de colaboradores.</p>}
-      {plan !== 'corporativo' && <button type="button" disabled={busy || !valid} onClick={async () => {setBusy(true);setError('');setNotice('');const {error:requestError}=await supabase.rpc('request_spei_subscription',{target_org:organizationId,requested_plan:plan,requested_seats:seats});setBusy(false);if(requestError){setError(requestError.message);return;}setNotice('Solicitud enviada. Recibirás los datos SPEI cuando administración la autorice.');setRevision(value=>value+1);}} className="rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">Solicitar suscripción</button>}</>}
-      {request?.status === 'approved' && bank ? <div className="space-y-2 rounded-xl bg-slate-50 p-4 text-sm"><h3 className="font-semibold">Datos para la transferencia</h3><dl className="space-y-2"><div><dt className="text-gray-500">Banco</dt><dd>{bank.bank}</dd></div><div><dt className="text-gray-500">Beneficiario</dt><dd>{bank.beneficiary}</dd></div><div><dt className="text-gray-500">CLABE</dt><dd className="break-all font-mono">{bank.clabe}</dd></div><div><dt className="text-gray-500">Concepto sugerido</dt><dd>CHKDOOR {organizationId.slice(0, 8).toUpperCase()}</dd></div></dl>{bank.instructions && <p className="whitespace-pre-wrap">{bank.instructions}</p>}<p>Comparte con administración el comprobante y la clave de rastreo. La transferencia se confirma al revisar el abono en banco.</p></div> : request?.status === 'approved' && !busy && !error && <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Solicita a administración los datos bancarios antes de transferir. Aún no están publicados.</p>}
-      <p className="text-xs text-gray-500">Una renovación del mismo paquete suma un mes al final del periodo pagado. Los cambios de paquete o cupo se acuerdan al vencer.</p>
+
+  useEffect(() => {
+    if (!owner) return;
+    let cancelled = false;
+    void (async () => {
+      const { data: authData } = await supabase.auth.getUser();
+      if (!authData.user) return;
+      const { data, error: acceptanceError } = await supabase.from('legal_acceptances')
+        .select('document_type,document_version').eq('user_id', authData.user.id).eq('organization_id', organizationId)
+        .in('document_type', ['terms', 'privacy', 'data_processing']);
+      if (cancelled || acceptanceError) return;
+      setAcceptedDocuments([...new Set((data ?? []).filter((row: { document_version: string }) => row.document_version === '2026-12-10').map((row: { document_type: string }) => row.document_type))]);
+    })();
+    return () => { cancelled = true; };
+  }, [organizationId, owner]);
+
+  async function cancelLegacySubscription() {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke('billing-checkout', { body: { organizationId, action: 'cancel' } });
+      if (invokeError) {
+        let message = 'No se pudo confirmar la cancelación. Revisa Mercado Pago.';
+        try { message = (await invokeError.context.json()).error ?? message; } catch { /* Respuesta sin JSON. */ }
+        throw new Error(message);
+      }
+      if (data?.error) throw new Error(data.error);
+      setCancelConfirm(false); setNotice(data?.message ?? 'Cancelación confirmada.'); setRevision(value => value + 1);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo confirmar la cancelación.'); }
+    finally { setBusy(false); }
+  }
+
+  async function startCheckout() {
+    setCheckoutLoading(true); setError(''); setNotice('');
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke('billing-checkout', { body: { organizationId, action: 'checkout', seats } });
+      if (invokeError) {
+        let message = 'No se pudo iniciar el pago con Mercado Pago.';
+        try { message = (await invokeError.context.json()).error ?? message; } catch { /* Respuesta sin JSON. */ }
+        throw new Error(message);
+      }
+      if (typeof data?.checkoutUrl !== 'string') throw new Error(data?.error ?? 'Mercado Pago no devolvió el enlace de pago.');
+      window.location.assign(data.checkoutUrl);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo iniciar el pago.'); }
+    finally { setCheckoutLoading(false); }
+  }
+
+  async function acceptServiceTerms() {
+    if (!serviceTermsAccepted) return;
+    setServiceTermsSaving(true); setError(''); setNotice('');
+    try {
+      const { data: authData } = await supabase.auth.getUser();
+      if (!authData.user) throw new Error('Inicia sesión de nuevo para registrar la aceptación.');
+      const missing = ['terms', 'privacy', 'data_processing'].filter((documentType) => !acceptedDocuments.includes(documentType));
+      if (missing.length) {
+        const rows = missing.map((documentType) => ({
+          user_id: authData.user!.id, organization_id: organizationId, document_type: documentType,
+          document_version: '2026-12-10',
+        }));
+        const { error: acceptanceError } = await supabase.from('legal_acceptances').insert(rows);
+        if (acceptanceError) throw new Error(`No se pudo guardar la aceptación. ${acceptanceError.message}`);
+        setAcceptedDocuments((current) => [...new Set([...current, ...missing])]);
+      }
+      setNotice('Aceptación registrada para esta empresa.');
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo registrar la aceptación.'); }
+    finally { setServiceTermsSaving(false); }
+  }
+
+  const oldContractMayCharge = legacyContract && ['creating', 'pending', 'authorized', 'paused'].includes(legacyContract.status);
+  const invoiceEmailBody = encodeURIComponent(`Solicito el CFDI de mi pago de CHKDor.\n\nRFC del receptor:\nNombre o razón social:\nCódigo postal fiscal:\nRégimen fiscal:\nUso del CFDI:\n\nFecha e importe aproximados del pago (para localizarlo, opcional):\nCorreo para recibir los archivos XML/PDF (opcional):`);
+  const invoiceEmailLink = `mailto:${supportEmail}?subject=Solicitud%20de%20CFDI%20CHKDOR&body=${invoiceEmailBody}`;
+  const receiptEmail = `mailto:${supportEmail}?subject=${encodeURIComponent('Comprobante de pago SPEI CHKDor')}&body=${encodeURIComponent(`Empresa (ID): ${organizationId}\nCupo solicitado: ${speiRequest?.seats ?? seats}\nImporte: $${Number(speiRequest?.monthly_amount ?? monthlyPrice(seats)).toLocaleString('es-MX')} MXN\nClave de rastreo SPEI:\n`)}`;
+
+  return <section className="rounded-2xl border border-blue-200 bg-white p-5 sm:p-6">
+    {owner && acceptedDocuments.length < 3 && <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
+      <h3 className="font-semibold text-amber-950">Confirma los documentos de tu empresa</h3>
+      <p className="mt-1 text-sm text-amber-900">El propietario debe aceptar los términos, el aviso de privacidad y el acuerdo de tratamiento de datos aplicables a esta empresa.</p>
+      <label className="mt-3 flex items-start gap-2.5 text-sm leading-5 text-amber-950"><input type="checkbox" checked={serviceTermsAccepted} onChange={event => setServiceTermsAccepted(event.target.checked)} className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-800" /><span>En representación de la empresa, acepto los <a className="font-semibold underline" href="/terms/" target="_blank" rel="noreferrer">Términos</a> y el <a className="font-semibold underline" href="/data-processing/" target="_blank" rel="noreferrer">Acuerdo de tratamiento de datos</a>; leí el <a className="font-semibold underline" href="/privacy/" target="_blank" rel="noreferrer">Aviso de privacidad</a>.</span></label>
+      <button type="button" onClick={() => void acceptServiceTerms()} disabled={!serviceTermsAccepted || serviceTermsSaving} className="mt-3 rounded-lg bg-blue-800 px-3.5 py-2 text-sm font-semibold text-white disabled:opacity-50">{serviceTermsSaving ? 'Guardando…' : 'Guardar aceptación'}</button>
     </div>}
-    <button type="button" disabled={busy} onClick={() => setRevision(value => value + 1)} className="mt-4 rounded-xl border px-4 py-2 text-sm disabled:opacity-50">{busy ? 'Consultando…' : 'Actualizar estado'}</button>
-    {notice && <p role="status" className="mt-3 text-sm text-teal-700">{notice}</p>}
+    <h2 className="font-semibold text-gray-900">Suscripción y pagos</h2>
+    <p className="mt-2 text-sm text-gray-600">{loading ? 'Consultando tu suscripción…' : access?.status === 'suspended' ? 'Servicio suspendido. Contacta a soporte.' : access?.active ? `${access.manual ? 'Acceso de cortesía · ' : ''}${access.seats} colaboradores · vigente hasta ${access.paid_until ? new Date(access.paid_until).toLocaleDateString('es-MX', { timeZone: 'America/Mexico_City' }) : '—'}` : 'El acceso pagado se activa al autorizar la suscripción en Mercado Pago y confirmarse el primer pago.'}</p>
+    <p className="mt-2 text-sm text-gray-700">CHKDor cuesta $249 MXN al mes, IVA incluido, hasta 10 colaboradores; cada colaborador adicional cuesta $29 MXN al mes. Pago mensual recurrente con Mercado Pago.</p>
+    {legacyContract && <p className="mt-2 text-sm text-gray-700">Autorización histórica de Mercado Pago: {legacyContract.status} · {legacyContract.seats} colaboradores · ${Number(legacyContract.monthly_amount).toLocaleString('es-MX')} MXN.</p>}
+    {oldContractMayCharge && <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"><strong>Autorización de Mercado Pago activa.</strong> Los cobros recurrentes se procesan con esa autorización.
+      {owner && !cancelConfirm && <button type="button" disabled={busy} onClick={() => setCancelConfirm(true)} className="ml-2 font-semibold underline disabled:opacity-50">Cancelar renovación anterior</button>}
+      {owner && cancelConfirm && <span className="ml-2 inline-flex flex-wrap items-center gap-2"><span>¿Confirmas que detengamos los cargos futuros?</span><button type="button" disabled={busy} onClick={() => void cancelLegacySubscription()} className="font-semibold underline disabled:opacity-50">{busy ? 'Cancelando…' : 'Sí, cancelar'}</button><button type="button" disabled={busy} onClick={() => setCancelConfirm(false)} className="underline">Volver</button></span>}
+    </div>}
+    {owner && <p className="mt-3 text-sm text-gray-600">¿Necesitas CFDI? <a href={invoiceEmailLink} className="font-semibold text-blue-800 underline">Enviar datos para facturación</a>. El correo es opcional para recibir el XML/PDF.</p>}
+    {speiRequest && <div className="mt-4 rounded-xl border border-teal-100 bg-teal-50 p-4 text-sm text-teal-950">
+      <p className="font-semibold">{speiRequest.status === 'pending' ? 'Solicitud pendiente de revisión' : speiRequest.status === 'approved' ? 'Solicitud autorizada · esperando pago' : speiRequest.status === 'paid' ? 'Última solicitud pagada' : speiRequest.status === 'rejected' ? 'Última solicitud rechazada' : `Solicitud: ${speiRequest.status}`}</p>
+      <p className="mt-1">{speiRequest.seats} colaboradores · ${Number(speiRequest.monthly_amount).toLocaleString('es-MX')} MXN al mes.</p>
+      {speiRequest.status === 'approved' && <button type="button" onClick={() => setSpeiDetailsOpen(value => !value)} className="mt-2 font-semibold underline">{speiDetailsOpen ? 'Ocultar detalles SPEI' : 'Consultar detalles SPEI de esta solicitud'}</button>}
+      {speiDetailsOpen && speiRequest.status === 'approved' && bank && <div className="mt-3 space-y-1 rounded-lg bg-white p-3">
+        <p><strong>Banco:</strong> {bank.bank}</p><p><strong>Beneficiario:</strong> {bank.beneficiary}</p><p><strong>CLABE:</strong> <span className="select-all font-mono">{bank.clabe}</span></p>
+        {bank.instructions && <p><strong>Instrucciones:</strong> {bank.instructions}</p>}
+        <p className="pt-2">Después de transferir, envía el comprobante y la clave de rastreo a <a className="font-semibold underline" href={receiptEmail}>{supportEmail}</a>. Administración activa el periodo después de verificar el abono.</p>
+      </div>}
+      {speiDetailsOpen && speiRequest.status === 'approved' && !bank && <p className="mt-2">Los datos bancarios no están disponibles. Contacta a soporte para continuar.</p>}
+    </div>}
+    {owner && !loading && !oldContractMayCharge && <div className="mt-4 space-y-3">
+      <label className="block text-sm">Colaboradores a incluir<input type="number" min={1} max={100000} value={seats} onChange={event => setSeats(Number(event.target.value))} disabled={busy || access?.status === 'suspended'} className="mt-1 block w-full rounded-xl border border-gray-300 p-2.5" /></label>
+      {Number.isInteger(seats) && seats >= 1 && seats <= 100000 ? <p className="text-sm text-gray-700">Total mensual: ${monthlyPrice(seats).toLocaleString('es-MX')} MXN, IVA incluido.</p> : <p role="alert" className="text-sm text-red-700">Introduce una cantidad entre 1 y 100,000.</p>}
+      {acceptedDocuments.length === 3 && <button type="button" onClick={() => void startCheckout()} disabled={checkoutLoading || busy || loading || access?.status === 'suspended' || !Number.isInteger(seats) || seats < 1 || seats > 100000} className="rounded-xl bg-blue-800 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{checkoutLoading ? 'Conectando con Mercado Pago…' : 'Continuar con Mercado Pago'}</button>}
+      <p className="text-xs text-gray-500">Autoriza el cobro mensual recurrente en Mercado Pago. La suscripción se activa al confirmarse el primer pago.</p>
+    </div>}
+    {notice && <p role="status" className="mt-3 text-sm text-green-800">{notice}</p>}
     {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
   </section>;
 }

@@ -20,7 +20,7 @@ function setup({result={status:'ask_start'},fails=false}={}) {
   fetch:async(_url,options)=>{sends.push(JSON.parse(options.body));return Response.json({messages:[{id:'reply'}]});},
  });vm.runInContext(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText,context);
  return {calls,sends,punches,run:async(command,id='message')=>{
-  const body=JSON.stringify({entry:[{changes:[{value:{messages:[{id,from:'525500000001',timestamp:'1794142800',text:{body:command}}]}}]}]});
+  const body=JSON.stringify({entry:[{changes:[{value:{metadata:{phone_number_id:'sender'},messages:[{id,from:'525500000001',timestamp:'1794142800',text:{body:command}}]}}]}]});
   const signature=createHmac('sha256','secret').update(body).digest('hex');
   return context.app.fetch(new Request('https://example.test',{method:'POST',body,headers:{'x-hub-signature-256':`sha256=${signature}`}}),{supabaseAdmin:db});
  }};

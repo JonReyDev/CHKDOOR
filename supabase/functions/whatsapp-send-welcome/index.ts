@@ -33,12 +33,14 @@ export default {
       .maybeSingle();
 
     if (membershipError) return json({ error: "No se pudo validar el acceso a la empresa." }, 500);
-    if (!membership || !["owner", "admin"].includes(membership.role)) {
+    if (action !== "register" && (!membership || !["owner", "admin"].includes(membership.role))) {
       return json({ error: "Solo un administrador puede enviar esta bienvenida." }, 403);
     }
 
     if (action === "register") {
-      if (membership.role !== "owner") return json({ error: "Solo el propietario puede registrar el número." }, 403);
+      const { data: platformAdmin, error: platformAdminError } = await ctx.supabase.rpc("is_platform_admin");
+      if (platformAdminError) return json({ error: "No se pudo validar el permiso de plataforma." }, 503);
+      if (platformAdmin !== true) return json({ error: "Solo el administrador de plataforma puede registrar el remitente compartido." }, 403);
       if (typeof input.pin !== "string" || !/^\d{6}$/.test(input.pin)) return json({ error: "Introduce un PIN de seis dígitos." }, 400);
       const token = Deno.env.get("WHATSAPP_ACCESS_TOKEN")?.trim();
       const phoneId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID")?.trim();

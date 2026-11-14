@@ -3,8 +3,14 @@ export default {
   fetch: withSupabase({ auth: 'secret:*' }, async (request, ctx) => {
     if (request.method !== 'POST') return Response.json({ error: 'Método no permitido.' }, { status: 405 });
     const present = (name: string) => Boolean(Deno.env.get(name)?.trim());
-    const { data: bankSettings, error: bankError } = await ctx.supabaseAdmin.from('billing_spei_settings').select('id').eq('id', true).maybeSingle();
-    const billing = { mode: 'manual_spei', bankConfigured: !bankError && Boolean(bankSettings), configurationReadable: !bankError, automaticCharges: false };
+    const billing = {
+      mode: 'mercadopago_recurring',
+      accessTokenConfigured: present('MERCADOPAGO_ACCESS_TOKEN'),
+      webhookSecretConfigured: present('MERCADOPAGO_WEBHOOK_SECRET'),
+      appUrlConfigured: present('BILLING_APP_URL'),
+      automaticCharges: true,
+    };
+    const renewalReminders = { enabled: true, note: 'Mercado Pago procesa renovaciones recurrentes.' };
     const whatsapp = Object.fromEntries(['WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_VERIFY_TOKEN', 'META_APP_SECRET', 'WHATSAPP_WELCOME_TEMPLATE', 'WHATSAPP_INCIDENT_TEMPLATE'].map(name => [name, present(name)]));
     let sender: { phone?: string; name?: string; accessible: boolean; errorCode?: number } = { accessible: false };
     let challengeVerified = false;
@@ -25,6 +31,6 @@ export default {
     } catch { /* Report failed checks without disclosing provider credentials. */ }
     const { data: scheduler, error: schedulerError } = await ctx.supabaseAdmin.rpc('attendance_scheduler_health');
     const { data: lastTest } = await ctx.supabaseAdmin.from('whatsapp_outbound_messages').select('message_id,status,errors,accepted_at,status_at').eq('action', 'launch_test').order('accepted_at', { ascending: false }).limit(1);
-    return Response.json({ billing, whatsapp, sender, challengeVerified, scheduler: schedulerError ? { error: true } : scheduler, lastTest: lastTest?.[0] ?? null, note: 'Consulta sin envíos. No acredita transferencias SPEI, entrega, aprobación de plantillas ni suscripción de eventos en Meta.' });
+    return Response.json({ billing, renewalReminders, whatsapp, sender, challengeVerified, scheduler: schedulerError ? { error: true } : scheduler, lastTest: lastTest?.[0] ?? null, note: 'Consulta sin cargos ni mensajes. No acredita pagos reales, renovación ni entrega en Meta.' });
   }),
 };

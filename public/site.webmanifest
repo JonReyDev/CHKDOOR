@@ -3,7 +3,7 @@
   "short_name": "CHKDor",
   "lang": "es",
   "start_url": "/",
-  "display": "browser",
+  "display": "standalone",
   "theme_color": "#18359A",
   "background_color": "#F5F7FC",
   "icons": [

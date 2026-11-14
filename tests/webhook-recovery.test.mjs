@@ -28,7 +28,7 @@ function setup({lookupFails=false,statusFails=false,unpaid=false}={}) {
  });
  vm.runInContext(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText,context);
  return {sends,run:async(statusOnly=false)=>{
-  const body=JSON.stringify({entry:[{changes:[{value:statusOnly?{statuses:[{id:'outbound',status:'delivered'}]}:{messages:[{id:'event-1',from:'525500000001',timestamp:'1793872800',text:{body:'ENTRADA'}}]}}]}]});
+  const body=JSON.stringify({entry:[{changes:[{value:statusOnly?{metadata:{phone_number_id:'test-sender'},statuses:[{id:'outbound',status:'delivered'}]}:{metadata:{phone_number_id:'test-sender'},messages:[{id:'event-1',from:'525500000001',timestamp:'1793872800',text:{body:'ENTRADA'}}]}}]}]});
   const signature=createHmac('sha256','test-secret').update(body).digest('hex');
   return context.app.fetch(new Request('https://example.test',{method:'POST',headers:{'x-hub-signature-256':`sha256=${signature}`},body}),{supabaseAdmin:db});
  }};

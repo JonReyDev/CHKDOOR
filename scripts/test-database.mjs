@@ -31,9 +31,18 @@ try {
   `);
   psql(['-f', bootstrap]);
   const migrations = readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql')).sort();
-  for (const file of migrations) psql(['-f', join('supabase/migrations', file)]);
-  console.log(`${migrations.length} migrations replayed from scratch.`);
-  for (const file of ['journey-integrity.sql', 'company-lifecycle.sql', 'attendance-processing.sql', 'billing.sql', 'platform-admin.sql', 'company-phone.sql', 'vacation-requests.sql', 'manual-spei.sql', 'whatsapp-delivery-order.sql', 'attendance-scheduler.sql']) {
+  const managedExtensionMigrations = new Set(['20261203130000_daily_report_emails.sql']);
+  let replayed = 0;
+  for (const file of migrations) {
+    if (managedExtensionMigrations.has(file)) {
+      console.log(`${file}: skipped (requires Supabase-managed pg_cron, pg_net, and Vault extensions).`);
+      continue;
+    }
+    psql(['-f', join('supabase/migrations', file)]);
+    replayed += 1;
+  }
+  console.log(`${replayed} migrations replayed from scratch.`);
+  for (const file of ['journey-integrity.sql', 'company-lifecycle.sql', 'attendance-processing.sql', 'attendance-record-metadata.sql', 'formal-attendance-register.sql', 'billing.sql', 'platform-admin.sql', 'company-phone.sql', 'vacation-requests.sql', 'manual-spei.sql', 'whatsapp-delivery-order.sql', 'attendance-scheduler.sql']) {
     psql(['-c', 'BEGIN', '-f', join('tests', file), '-c', 'ROLLBACK']);
     console.log(`${file}: passed (rolled back).`);
   }

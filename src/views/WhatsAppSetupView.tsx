@@ -2,7 +2,7 @@ import CompanyWhatsAppCode from "@/components/CompanyWhatsAppCode";
 import WhatsAppDeliveryStatus from "@/components/WhatsAppDeliveryStatus";
 import { supabase, getFunctionErrorMessage } from "@/lib/supabase";
 import { parseAttendanceCommand } from "../../supabase/functions/_shared/attendance-command";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   MessageCircle, Check, Copy, ExternalLink, Server, Smartphone,
   KeyRound, Webhook, Zap, AlertCircle, BookOpen, Play, RotateCcw, Send,
@@ -11,6 +11,8 @@ import {
 type SimulatedCheck = { id: number; message: string; type: "in" | "out" | "break_start" | "break_end" | "ignored"; breakPaid: boolean; at: Date };
 
 export default function WhatsAppSetupView({ organizationId }: { organizationId: string }) {
+  const [platformAdmin, setPlatformAdmin] = useState(false);
+  useEffect(() => { let active = true; void supabase.rpc('is_platform_admin').then(({ data }) => { if (active) setPlatformAdmin(data === true); }); return () => { active = false; }; }, []);
   const [pin, setPin] = useState("");
   const [registering, setRegistering] = useState(false);
   const [registration, setRegistration] = useState<string | null>(null);
@@ -89,7 +91,7 @@ export default function WhatsAppSetupView({ organizationId }: { organizationId: 
     {
       icon: Zap,
       title: "Paso 5 — Registrar el número de producción",
-      desc: "En WhatsApp Manager, agrega el número que usarás y verifícalo mediante SMS o llamada. Si ya está activo en WhatsApp o WhatsApp Business, completa la migración que Meta solicite. Copia el Phone Number ID (no el número de teléfono) y configura WHATSAPP_PHONE_NUMBER_ID y WHATSAPP_ACCESS_TOKEN en los secretos de Supabase. Después, usa aquí «Registrar número en Cloud API» con el PIN de verificación en dos pasos de seis dígitos. Mantén los tokens solo en Supabase; no los pegues en el código ni los compartas.",
+      desc: "En WhatsApp Manager, agrega el número que usarás y verifícalo mediante SMS o llamada. Si ya está activo en WhatsApp o WhatsApp Business, completa la migración que Meta solicite. Copia el Phone Number ID (no el número de teléfono) y configura WHATSAPP_PHONE_NUMBER_ID y WHATSAPP_ACCESS_TOKEN en los secretos de Supabase. Solo el administrador de plataforma puede iniciar el registro del remitente compartido en Cloud API. Mantén los tokens y el PIN solo en los canales protegidos.",
       link: { label: "Documentación Meta", url: "https://developers.facebook.com/docs/whatsapp/cloud-api/get-started" },
     },
     {
@@ -127,15 +129,15 @@ export default function WhatsAppSetupView({ organizationId }: { organizationId: 
         {connection && <p role="status" className="mt-3 text-sm text-gray-800">{connection}</p>}
       </section>
 
-      <section className="rounded-2xl border border-gray-200 bg-white p-5">
+      {platformAdmin && <section className="rounded-2xl border border-gray-200 bg-white p-5">
         <h2 className="font-semibold text-gray-900">Registrar el número en Cloud API</h2>
-        <p className="mt-1 text-sm text-gray-600">Solo el propietario puede registrar el número configurado. Introduce su PIN de verificación en dos pasos de seis dígitos; si es el primer registro, elige uno y consérvalo de forma segura. Este PIN no es el código de SMS. Se envía a Meta para registrar el número y configurar su protección. No se guarda en CHKDor.</p>
+        <p className="mt-1 text-sm text-gray-600">Solo el administrador de plataforma puede registrar el remitente compartido. Introduce el PIN de verificación en dos pasos de seis dígitos; se envía a Meta y no se guarda en CHKDor.</p>
         <form className="mt-3 flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void registerNumber(); }}>
           <input aria-label="PIN de registro de WhatsApp" type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{6}" maxLength={6} required value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))} placeholder="PIN de 6 dígitos" className="rounded-xl border border-gray-200 px-3 py-2" />
           <button type="submit" disabled={registering || pin.length !== 6} className="rounded-xl bg-teal-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{registering ? "Registrando…" : "Registrar número en Meta"}</button>
         </form>
         {registration && <p role="status" className="mt-3 text-sm text-gray-800">{registration}</p>}
-      </section>
+      </section>}
 
       <div className="bg-amber-50 rounded-2xl border border-amber-200 p-5">
         <div className="flex items-start gap-3">
@@ -162,13 +164,13 @@ export default function WhatsAppSetupView({ organizationId }: { organizationId: 
           <div className="w-10 h-10 rounded-xl bg-teal-600 flex items-center justify-center shrink-0"><MessageCircle className="w-5 h-5 text-white" /></div>
           <div className="flex-1 min-w-0">
             <h2 className="font-semibold text-gray-900">Simular mensaje del empleado</h2>
-            <p className="text-sm text-gray-500 mt-1">Prueba entradas, salidas y pausas con el mismo intérprete del webhook, sin afectar registros reales.</p>
+            <p className="text-sm text-gray-500 mt-1">Prueba entradas, salidas y pausas con el mismo intérprete del webhook, sin afectar registros reales. COMIDA detiene el conteo hasta REGRESO; PAUSA y DESCANSO sí cuentan.</p>
             <form className="mt-4 flex flex-col sm:flex-row gap-2" onSubmit={(event) => { event.preventDefault(); simulateMessage(); }}>
               <input aria-label="Mensaje de prueba" value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Ej. Llegué" className="flex-1 rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-teal-500" />
               <button className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-teal-700" type="submit"><Play className="w-4 h-4" />Probar</button>
               <button className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 px-3 py-2.5 text-sm text-gray-600 hover:bg-gray-50" type="button" onClick={() => setChecks([])}><RotateCcw className="w-4 h-4" />Reiniciar</button>
             </form>
-            {checks.length > 0 ? <ol className="mt-4 divide-y divide-gray-100 rounded-xl border border-gray-100 px-3">{checks.map((check) => <li key={check.id} className="flex items-center justify-between gap-3 py-3"><span className="min-w-0"><span className="block truncate text-sm font-medium text-gray-800">“{check.message}”</span><span className="text-xs text-gray-400">{check.at.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}</span></span><span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${check.type === "in" ? "bg-emerald-50 text-emerald-700" : "bg-orange-50 text-orange-700"}`}>{{in:"Entrada",out:"Salida",break_start:check.breakPaid?"Pausa computable":"Pausa libre no computable",break_end:"Reanudación",ignored:"No reconocido · no se registra"}[check.type]}</span></li>)}</ol> : <p className="mt-4 rounded-xl bg-gray-50 px-3.5 py-3 text-xs text-gray-500">Aún no hay mensajes simulados. Prueba “ENTRADA”, “SALIDA”, “PAUSA” o “REANUDAR”. “PAUSA LIBRE” se usa únicamente si la persona puede salir y disponer libremente de ese tiempo. Un mensaje desconocido no registra movimientos.</p>}
+            {checks.length > 0 ? <ol className="mt-4 divide-y divide-gray-100 rounded-xl border border-gray-100 px-3">{checks.map((check) => <li key={check.id} className="flex items-center justify-between gap-3 py-3"><span className="min-w-0"><span className="block truncate text-sm font-medium text-gray-800">“{check.message}”</span><span className="text-xs text-gray-400">{check.at.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}</span></span><span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${check.type === "in" ? "bg-emerald-50 text-emerald-700" : "bg-orange-50 text-orange-700"}`}>{{in:"Entrada",out:"Salida",break_start:check.breakPaid?"Pausa computable":"Pausa no computable",break_end:"Reanudación",ignored:"No reconocido · no se registra"}[check.type]}</span></li>)}</ol> : <p className="mt-4 rounded-xl bg-gray-50 px-3.5 py-3 text-xs text-gray-500">Aún no hay mensajes simulados. Prueba “ENTRADA”, “COMIDA”, “REGRESO” y “SALIDA”. “COMIDA” detiene el conteo hasta “REGRESO”; “PAUSA” y “DESCANSO” sí cuentan como tiempo trabajado. “PAUSA LIBRE” no cuenta cuando la persona puede salir y disponer libremente de ese tiempo. Un mensaje desconocido no registra movimientos.</p>}
           </div>
         </div>
       </section>

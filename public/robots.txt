@@ -3,5 +3,3 @@ Disallow: /plataforma
 Allow: /
 
 Sitemap: https://chkdor.web.app/sitemap.xml
-
-Agentmap: https://chkdor.web.app/.well-known/ard.json

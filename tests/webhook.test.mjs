@@ -39,12 +39,12 @@ function setup({duplicate=false,insertError=null,sending=false,metaStatus=200,me
  source = source.replace(/^import .* from "\.\.\/\.\.\/\.\.\/src\/lib\/utils\.ts";\r?\n/m, "");
  source=source.replace('import { checkConfirmation, commandHelp } from "../_shared/whatsapp-responses.ts";','');
  source=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
- const context=vm.createContext({checkConfirmation,commandHelp,AbortSignal,isValidMexicanPhone, normalizePhoneNumber, parseAttendanceCommand,crypto:webcrypto,TextEncoder,TextDecoder,Uint8Array,Request,Response,URL,console:{error(){},info(){}},fetch:async(url,options)=>{sends.push({url,body:JSON.parse(options.body)});return Response.json(metaStatus===200?(missingMessageId?{}:{messages:[{id:'wamid.reply'}]}):{error:{code:metaCode,message:'Simulated provider rejection'}},{status:metaStatus});},Deno:{env:{get(name){return name==='META_APP_SECRET'?secret:sending?{WHATSAPP_ACCESS_TOKEN:'test-token',WHATSAPP_PHONE_NUMBER_ID:'test-phone'}[name]:undefined;}}}});
+ const context=vm.createContext({checkConfirmation,commandHelp,AbortSignal,isValidMexicanPhone, normalizePhoneNumber, parseAttendanceCommand,crypto:webcrypto,TextEncoder,TextDecoder,Uint8Array,Request,Response,URL,console:{error(){},info(){},warn(){}},fetch:async(url,options)=>{sends.push({url,body:JSON.parse(options.body)});return Response.json(metaStatus===200?(missingMessageId?{}:{messages:[{id:'wamid.reply'}]}):{error:{code:metaCode,message:'Simulated provider rejection'}},{status:metaStatus});},Deno:{env:{get(name){return name==='META_APP_SECRET'?secret:name==='WHATSAPP_PHONE_NUMBER_ID'?'test-phone':sending?{WHATSAPP_ACCESS_TOKEN:'test-token'}[name]:undefined;}}}});
  vm.runInContext(source,context);
  return {handler:(request)=>context.webhook.fetch(request,{supabaseAdmin:client}),inserts,statuses,queried,sends,tableInserts,storedMessages};
 }
 async function request(command='PAUSA LIBRE',id='wamid.test',statuses=[]){
- const body=JSON.stringify({entry:[{changes:[{value:{messages:command===null?[]:[{id,from:'525500000000',timestamp:'1792843200',text:{body:command}}],statuses}}]}]});
+ const body=JSON.stringify({entry:[{changes:[{value:{metadata:{phone_number_id:'test-phone'},messages:command===null?[]:[{id,from:'525500000000',timestamp:'1792843200',text:{body:command}}],statuses}}]}]});
  return signedBody(body);
 }
 async function signedBody(body){
@@ -55,6 +55,7 @@ async function signedBody(body){
 test('invalid signature never reaches employee data',async()=>{const app=setup();const r=await app.handler(new Request('https://example.test/webhook',{method:'POST',body:'{}'}));assert.equal(r.status,401);assert.equal(app.queried.length,0);});
 test('signed unpaid pause stores exact provider identity and explicit treatment',async()=>{const app=setup();const r=await app.handler(await request());assert.equal(r.status,200);assert.equal(app.inserts[0].type,'break_start');assert.equal(app.inserts[0].break_paid,false);assert.equal(app.inserts[0].provider_message_id,'wamid.test');});
 test('default pause counts as work and resume is a distinct event',async()=>{const app=setup();await app.handler(await request('PAUSA'));assert.equal(app.inserts[0].break_paid,true);await app.handler(await request('REANUDAR','wamid.resume'));assert.equal(app.inserts[1].type,'break_end');});
+test('meal pauses stop counted time and return resumes the shift',async()=>{const app=setup();await app.handler(await request('COMIDA'));assert.equal(app.inserts[0].type,'break_start');assert.equal(app.inserts[0].break_paid,false);await app.handler(await request('REGRESO','wamid.return'));assert.equal(app.inserts[1].type,'break_end');});
 test('provider retries are idempotent',async()=>{const app=setup({duplicate:true});const r=await app.handler(await request('ENTRADA'));assert.equal(r.status,200);assert.equal(app.inserts.length,0);});
 test('transient insertion failures trigger a provider retry',async()=>{const app=setup({insertError:{code:'XX000',message:'Temporary DB failure'}});const r=await app.handler(await request('ENTRADA'));assert.equal(r.status,503);});
 test('missing provider message ID is never accepted as a clock event',async()=>{const app=setup();const r=await app.handler(await request('ENTRADA',''));assert.equal(r.status,503);assert.equal(app.inserts.length,0);});
@@ -230,7 +231,7 @@ test('a tampered payload with an otherwise valid signature is rejected before da
 for(const [type,field] of [['button',{button:{text:'SALIDA'}}],['interactive',{interactive:{list_reply:{title:'SALIDA'}}}]]){
  test(`${type} commands store the same movement as text commands`,async()=>{
   const app=setup({sending:true});
-  const body=JSON.stringify({entry:[{changes:[{value:{messages:[{id:'wamid.'+type,from:'525500000000',timestamp:'1792843200',type,...field}]}}]}]});
+  const body=JSON.stringify({entry:[{changes:[{value:{metadata:{phone_number_id:'test-phone'},messages:[{id:'wamid.'+type,from:'525500000000',timestamp:'1792843200',type,...field}]}}]}]});
   assert.equal((await app.handler(await signedBody(body))).status,200);
   assert.equal(app.storedMessages.size,1);
   assert.equal([...app.storedMessages.values()][0].type,'out');

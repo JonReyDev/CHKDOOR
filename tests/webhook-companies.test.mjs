@@ -37,7 +37,7 @@ function setup({resolverFails=false}={}) {
  });
  vm.runInContext(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText,context);
  return {entries,sends,setSingleActive(){singleActive=true;},run:async(command,id='event',from='525500000001')=>{
-  const body=JSON.stringify({entry:[{changes:[{value:{messages:[{id,from,timestamp:'1794052800',text:{body:command}}]}}]}]});
+  const body=JSON.stringify({entry:[{changes:[{value:{metadata:{phone_number_id:'sender'},messages:[{id,from,timestamp:'1794052800',text:{body:command}}]}}]}]});
   const signature=createHmac('sha256','secret').update(body).digest('hex');
   return context.app.fetch(new Request('https://example.test',{method:'POST',body,headers:{'x-hub-signature-256':`sha256=${signature}`}}),{supabaseAdmin:db});
  }};

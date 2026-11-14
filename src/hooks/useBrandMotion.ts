@@ -3,7 +3,9 @@ import { createScope, createTimeline, stagger } from 'animejs';
 import { useReveal } from './useReveal';
 
 export function useBrandMotion() {
-  const root = useReveal('.cd-section-head, .cd-feature-card, .cd-steps article, .cd-faq details, .cd-product-demo, .cd-final .cd-wrap');
+  const root = useReveal(
+    '#beneficios .cd-section-head, #beneficios .cd-feature-card, #demo .cd-product-demo, .cd-onboarding-head, .cd-onboarding-timeline li, .cd-operation-grid article, .cd-pricing-card, .cd-faq details, .cd-final .cd-wrap',
+  );
   useEffect(() => {
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
     let scope: ReturnType<typeof createScope> | undefined;
@@ -13,10 +15,9 @@ export function useBrandMotion() {
       scope = createScope({ root });
       scope.add(() => {
         createTimeline()
-          .add('.motion-line', { opacity: [0, 1], y: [30, 0], duration: 650, delay: stagger(110), ease: 'out(4)' }, 0)
-          .add('.cd-hero .cd-eyebrow, .cd-intro, .cd-actions, .cd-small', { opacity: [0, 1], y: [10, 0], duration: 500, delay: stagger(70), ease: 'out(3)' }, 180)
-          .add('.cd-hero-art', { opacity: [0, 1], y: [20, 0], scale: [.98, 1], duration: 850, ease: 'out(3)' }, 120)
-          .add('.cd-floating', { opacity: [0, 1], x: [-15, 0], duration: 450, ease: 'out(3)' }, 650);
+          .add('#inicio .category, #inicio h1', { opacity: [0, 1], y: [22, 0], duration: 620, delay: stagger(90), ease: 'out(4)' }, 0)
+          .add('#inicio .hero-copy > p:not(.category), #inicio .hero-actions, #inicio .hero-proof', { opacity: [0, 1], y: [12, 0], duration: 520, delay: stagger(75), ease: 'out(3)' }, 180)
+          .add('#inicio .hero-art', { opacity: [0, 1], y: [18, 0], scale: [.98, 1], duration: 800, ease: 'out(3)' }, 120);
       });
     };
     start();

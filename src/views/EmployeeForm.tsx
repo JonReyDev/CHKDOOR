@@ -17,6 +17,7 @@ type Asset = {
   observacionesRecepcion?: string;
 };
 type CustomField = { nombre: string; tipo: "Texto" | "Número" | "Fecha"; valor: string };
+type WorkCenterOption = { id: string; name: string; active: boolean };
 
 interface EmployeeFormDetails {
   personal: {
@@ -49,6 +50,9 @@ interface EmployeeFormDetails {
   contactosEmergencia: Contact[];
   activos: Asset[];
   camposPersonalizados: CustomField[];
+  legalAcknowledgements?: {
+    employeePrivacyNotice?: { documentVersion: string; confirmedAt: string; confirmedBy: string };
+  };
 }
 
 const TAB_NAMES = [
@@ -86,7 +90,7 @@ function createDefaultDetails(): EmployeeFormDetails {
   };
 }
 
-function mergeDetails(value: unknown, profile: Record<string, unknown> | null): EmployeeFormDetails {
+function mergeDetails(value: unknown, profile: Record<string, unknown> | null, fallbackDepartment = ""): EmployeeFormDetails {
   const defaults = createDefaultDetails();
   const saved = value && typeof value === "object" ? { ...(value as Partial<EmployeeFormDetails>) } : {};
   delete (saved as Record<string, unknown>).salarial;
@@ -104,6 +108,9 @@ function mergeDetails(value: unknown, profile: Record<string, unknown> | null): 
     laboral: {
       ...defaults.laboral,
       ...saved.laboral,
+      departamento: typeof saved.laboral?.departamento === "string" && saved.laboral.departamento.trim()
+        ? saved.laboral.departamento
+        : fallbackDepartment,
       ingreso: typeof profile?.hire_date === "string" ? profile.hire_date : saved.laboral?.ingreso ?? defaults.laboral.ingreso,
     },
     contactosEmergencia: Array.isArray(saved.contactosEmergencia) ? saved.contactosEmergencia : [],
@@ -202,21 +209,39 @@ export default function EmployeeForm({
       initial.personal.apPaterno = lastNames.join(" ");
       initial.personal.lada = savedPhone.lada;
       initial.personal.telefono = savedPhone.telefono;
+      initial.laboral.numEmpleado = employee.employee_number ?? "";
+      initial.laboral.departamento = employee.department ?? "";
     }
     return initial;
   });
   const [activeTab, setActiveTab] = useState(0);
   const [active, setActive] = useState(deactivate ? false : employee?.active ?? true);
-  const [role, setRole] = useState(employee?.role ?? "Equipo");
+  const [role, setRole] = useState(employee?.role === "Equipo" ? "" : employee?.role ?? "");
   const [pin, setPin] = useState(employee?.pin ?? "0000");
+  const [workCenterId, setWorkCenterId] = useState(employee?.work_center_id ?? "");
+  const [workCenters, setWorkCenters] = useState<WorkCenterOption[]>([]);
+  const [workCenterLoadError, setWorkCenterLoadError] = useState("");
   const [loadingProfile, setLoadingProfile] = useState(Boolean(employee && !deactivate));
   const [profileLoadError, setProfileLoadError] = useState("");
   const [savedEmployeeId, setSavedEmployeeId] = useState<string | null>(null);
   const [welcomePending, setWelcomePending] = useState(!employee);
+  const [noticeDelivered, setNoticeDelivered] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const phone = details.personal.telefono;
+
+  useEffect(() => {
+    let current = true;
+    void supabase.from("work_centers").select("id,name,active")
+      .eq("organization_id", organizationId).eq("active", true).order("name")
+      .then(({ data, error: loadError }) => {
+        if (!current) return;
+        if (loadError) setWorkCenterLoadError(`No se pudieron cargar los centros de trabajo. ${loadError.message}`);
+        else setWorkCenters(data ?? []);
+      });
+    return () => { current = false; };
+  }, [organizationId]);
 
   useEffect(() => {
     if (!employee || deactivate) return;
@@ -228,7 +253,9 @@ export default function EmployeeForm({
         if (loadError) {
           setProfileLoadError(`No se pudo cargar el perfil del empleado. ${loadError.message}`);
         } else if (data) {
-          setDetails(mergeDetails(data.details, data as Record<string, unknown>));
+          setDetails(mergeDetails(data.details, data as Record<string, unknown>, employee.department ?? ""));
+          const savedAcknowledgements = (data.details as EmployeeFormDetails | null)?.legalAcknowledgements;
+          setNoticeDelivered(Boolean(savedAcknowledgements?.employeePrivacyNotice));
         }
         setLoadingProfile(false);
       });
@@ -264,9 +291,9 @@ export default function EmployeeForm({
     if (!personal.apPaterno.trim()) return { tab: 0, message: "El apellido paterno es obligatorio." };
     if (!isValidMexicanPhone(`${personal.lada}${phone}`)) return { tab: 0, message: "El teléfono debe ser un número mexicano válido de 10 dígitos." };
     if (personal.correoPersonal && !/^\S+@\S+\.\S+$/.test(personal.correoPersonal)) return { tab: 0, message: "El correo personal no es válido." };
-    if (details.personal.linkedin && !/^https?:\/\/(www\.)?linkedin\.com\/.+/i.test(details.personal.linkedin)) return { tab: 0, message: "Usa una URL válida de LinkedIn." };
-    if (details.personal.tieneHijos && Number(details.personal.numHijos) < 1) return { tab: 0, message: "Indica cuántos hijos tiene el empleado." };
-    if (!details.laboral.departamento) return { tab: 1, message: "Selecciona un departamento." };
+    if (!details.laboral.numEmpleado.trim()) return { tab: 1, message: "El número de empleado es obligatorio para el registro de asistencia." };
+    if (!role.trim()) return { tab: 1, message: "Indica el puesto del empleado." };
+    if (!workCenterId || !workCenters.some((center) => center.id === workCenterId)) return { tab: 1, message: "Asigna un centro de trabajo activo al empleado." };
     if (!details.laboral.ingreso) return { tab: 1, message: "La fecha de ingreso es obligatoria." };
     if (details.laboral.correoLaboral && !/^\S+@\S+\.\S+$/.test(details.laboral.correoLaboral)) return { tab: 1, message: "El correo laboral no es válido." };
     return null;
@@ -289,6 +316,11 @@ export default function EmployeeForm({
         onSaved();
         return;
       }
+      if (!employee && !noticeDelivered) {
+        setActiveTab(0);
+        setError("Confirma que entregaste al trabajador el aviso de privacidad de la empresa antes de registrarlo.");
+        return;
+      }
       const validation = validate();
       if (validation) {
         setActiveTab(validation.tab);
@@ -306,21 +338,34 @@ export default function EmployeeForm({
         phone: cleanPhone,
         pin: pin.trim() || "0000",
         active,
-        role: role.trim() || "Equipo",
+        role: role.trim(),
+        employee_number: details.laboral.numEmpleado.trim(),
+        department: details.laboral.departamento.trim(),
+        work_center_id: workCenterId,
       };
       const existingId = employee?.id ?? savedEmployeeId;
       const result = existingId
         ? await supabase.from("employees").update(employeePayload).eq("id", existingId).eq("organization_id", organizationId).select("id").single()
         : await supabase.from("employees").insert({ ...employeePayload, organization_id: organizationId }).select("id").single();
-      if (result.error) throw new Error(result.error.code === "23505" ? "Ya existe un empleado con ese teléfono en esta empresa. Revisa también los empleados inactivos." : result.error.message);
+      if (result.error) throw new Error(result.error.code === "23505" ? "Ya existe un empleado con ese teléfono o número de empleado en esta empresa. Revisa también los empleados inactivos." : result.error.message);
       const employeeId = result.data.id;
       if (!existingId) setSavedEmployeeId(employeeId);
+
+      let legalAcknowledgements = details.legalAcknowledgements ?? {};
+      if (!employee) {
+        const { data: authData, error: authError } = await supabase.auth.getUser();
+        if (authError || !authData.user) throw new Error("Se creó el empleado, pero no pudimos guardar la constancia de entrega del aviso. Inicia sesión e intenta completar el expediente.");
+        legalAcknowledgements = {
+          ...legalAcknowledgements,
+          employeePrivacyNotice: { documentVersion: "2026-12-03", confirmedAt: new Date().toISOString(), confirmedBy: authData.user.id },
+        };
+      }
 
       const profilePayload = {
         employee_id: employeeId,
         organization_id: organizationId,
         hire_date: details.laboral.ingreso,
-        details,
+        details: { ...details, legalAcknowledgements },
         updated_at: new Date().toISOString(),
       };
       const { error: profileError } = await supabase.from("employee_profiles").upsert(profilePayload, { onConflict: "employee_id" });
@@ -367,15 +412,7 @@ export default function EmployeeForm({
             <input type="tel" inputMode="numeric" value={phone} onChange={(event) => set("telefono", event.target.value.replace(/\D/g, ""))} placeholder="Ingrese número de teléfono" className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20" />
           </div>
         </div>
-        <Field label="Perfil de LinkedIn" type="url" placeholder="https://linkedin.com/in/usuario" value={personal.linkedin} onChange={(value) => set("linkedin", value)} />
-        <SelectField label="Estado civil" value={personal.estadoCivil} onChange={(value) => set("estadoCivil", value)} placeholder="Selecciona una opción" options={["Soltero/a", "Casado/a", "Unión libre", "Divorciado/a", "Viudo/a"]} />
-        <div className="flex items-center gap-3">
-          <input id="employee-has-children" type="checkbox" checked={personal.tieneHijos} onChange={(event) => { set("tieneHijos", event.target.checked); if (!event.target.checked) set("numHijos", ""); }} className="h-4 w-4 rounded border-gray-300 text-teal-600 focus:ring-teal-500" />
-          <label htmlFor="employee-has-children" className="text-sm font-medium text-gray-700">¿Tiene hijos?</label>
-          <input type="number" min={1} value={personal.numHijos} disabled={!personal.tieneHijos} onChange={(event) => set("numHijos", event.target.value)} placeholder="Número" aria-label="Número de hijos" className="w-28 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm disabled:bg-gray-100" />
-        </div>
-        <SelectField label="Género" value={personal.genero} onChange={(value) => set("genero", value)} placeholder="Selecciona una opción" options={["Femenino", "Masculino", "Otro", "Prefiero no decir"]} />
-        <Field label="Fecha de nacimiento" type="date" value={personal.nacimiento} onChange={(value) => set("nacimiento", value)} />
+        <p className="sm:col-span-2 rounded-xl bg-blue-50 p-3 text-xs leading-5 text-blue-900">Captura solo la información necesaria para administrar la relación laboral y la asistencia. La empresa debe entregar su propio aviso de privacidad al trabajador. No agregues diagnósticos, documentos clínicos ni datos sensibles en los campos personalizados.</p>
       </div>
     </SectionCard>;
   }
@@ -385,16 +422,25 @@ export default function EmployeeForm({
     const set = <K extends keyof EmployeeFormDetails["laboral"]>(key: K, value: EmployeeFormDetails["laboral"][K]) => updateSection("laboral", key, value);
     return <SectionCard title="Información laboral" subtitle="Puesto, contrato y datos de jornada.">
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Número de empleado" value={laboral.numEmpleado} onChange={(value) => set("numEmpleado", value)} />
-        <Field label="Puesto" required value={role} onChange={(value) => setRole(value)} />
-        <SelectField label="Departamento" value={laboral.departamento} onChange={(value) => set("departamento", value)} placeholder="Selecciona un departamento" options={["Administración", "Contabilidad", "Ventas", "Tecnología", "Recursos Humanos", "Operaciones", "Otro"]} />
+        <Field label="Número de empleado" required value={laboral.numEmpleado} onChange={(value) => set("numEmpleado", value)} />
+        <Field label="Puesto" required maxLength={100} value={role} onChange={(value) => setRole(value)} />
+        <Field label="Área / cuadrilla (si aplica)" maxLength={100} value={laboral.departamento} onChange={(value) => set("departamento", value)} />
+        <label className="block min-w-0 text-sm font-medium text-gray-700">
+          <span className="mb-1.5 block">Centro de trabajo<span className="ml-1 text-red-600">*</span></span>
+          <select required value={workCenterId} onChange={(event) => setWorkCenterId(event.target.value)} className="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-900">
+            <option value="">Selecciona un centro de trabajo</option>
+            {workCenters.map((center) => <option key={center.id} value={center.id}>{center.name}</option>)}
+          </select>
+          {workCenterLoadError ? <span role="alert" className="mt-1 block text-xs text-red-700">{workCenterLoadError}</span>
+            : !workCenters.length ? <span className="mt-1 block text-xs font-normal text-amber-700">Agrega primero un centro de trabajo en Configuración.</span>
+              : <span className="mt-1 block text-xs font-normal text-gray-500">El centro se registra junto con cada movimiento de asistencia.</span>}
+        </label>
         <Field label="Jefe directo" value={laboral.jefe} onChange={(value) => set("jefe", value)} />
         <SelectField label="Tipo de contrato" value={laboral.contrato} onChange={(value) => set("contrato", value)} placeholder="Selecciona una opción" options={["Indeterminado", "Determinado", "Por obra", "Honorarios", "Prácticas"]} />
         <SelectField label="Jornada" value={laboral.jornada} onChange={(value) => set("jornada", value)} placeholder="Selecciona una opción" options={["Tiempo completo", "Medio tiempo", "Por horas"]} />
         <Field label="Fecha de ingreso" required type="date" value={laboral.ingreso} onChange={(value) => set("ingreso", value)} />
         <Field label="Correo laboral" type="email" value={laboral.correoLaboral} onChange={(value) => set("correoLaboral", value)} />
         <SelectField label="Modalidad" value={laboral.modalidad} onChange={(value) => set("modalidad", value)} placeholder="Selecciona una opción" options={["Presencial", "Remoto", "Híbrido"]} />
-        <Field label="Sucursal / ubicación" value={laboral.sucursal} onChange={(value) => set("sucursal", value)} />
         <Field label="PIN de checador" inputMode="numeric" maxLength={4} value={pin} onChange={(value) => setPin(value.replace(/\D/g, ""))} />
         <div className="flex items-center justify-between rounded-xl bg-gray-50 px-4 py-3">
           <div>
@@ -479,7 +525,7 @@ export default function EmployeeForm({
         { key: "fechaRecepcion", label: "Fecha de recepción / devolución", type: "date" },
         { key: "observacionesRecepcion", label: "Condiciones de recepción / devolución", type: "textarea", placeholder: "Ej. Se recibe funcionando, con desgaste en el teclado y sin cargador." },
       ], "Aún no hay activos asignados.");
-      default: return renderRepeatingSection("camposPersonalizados", "Campos personalizados", "Agrega datos adicionales de acuerdo con tu operación.", [
+      default: return renderRepeatingSection("camposPersonalizados", "Campos personalizados", "Agrega solo datos necesarios para la operación. No uses estos campos para diagnósticos, expedientes clínicos, datos bancarios ni información sensible.", [
         { key: "nombre", label: "Nombre del campo" },
         { key: "tipo", label: "Tipo", options: ["Texto", "Número", "Fecha"] },
         { key: "valor", label: "Valor" },
@@ -527,6 +573,8 @@ export default function EmployeeForm({
 
           {error && <div role="alert" className="mb-4 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><span>{error}</span></div>}
 
+          {!deactivate && !employee && <label className="mb-4 flex items-start gap-2.5 rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs leading-5 text-blue-900"><input type="checkbox" checked={noticeDelivered} onChange={(event) => setNoticeDelivered(event.target.checked)} className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-700 focus:ring-blue-600" /><span>Confirmo que ya entregué a esta persona el aviso de privacidad de <strong>mi empresa</strong> y le expliqué el uso del registro digital de asistencia. Esta constancia registra mi confirmación como administrador; no es una firma del trabajador. <a href="/employee-notice-template/" target="_blank" rel="noreferrer" className="font-semibold underline">Ver plantilla para entregar</a>.</span></label>}
+
           <footer className="flex flex-col-reverse justify-between gap-3 border-t border-gray-200 pt-4 sm:flex-row">
             {!deactivate && <div className="flex gap-2">
               <button type="button" disabled={activeTab === 0} onClick={() => { setActiveTab((tab) => Math.max(0, tab - 1)); setError(null); }} className="inline-flex items-center justify-center gap-1 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 disabled:opacity-40"><ChevronLeft className="h-4 w-4" />Anterior</button>
@@ -534,7 +582,7 @@ export default function EmployeeForm({
             </div>}
             <div className="flex flex-col-reverse gap-3 sm:ml-auto sm:flex-row">
               <button type="button" onClick={onClose} className="rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-50">Cancelar</button>
-              <button type="submit" disabled={saving || loadingProfile || Boolean(profileLoadError)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50">
+              <button type="submit"               disabled={saving || loadingProfile || Boolean(profileLoadError) || Boolean(workCenterLoadError)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50">
                 {saving ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                 {saving ? "Guardando…" : deactivate ? "Confirmar baja" : employee ? "Guardar cambios" : "Crear empleado"}
               </button>

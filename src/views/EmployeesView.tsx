@@ -7,7 +7,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { getFunctionErrorMessage, supabase, type Employee } from "@/lib/supabase";
 import { formatPhone, isValidMexicanPhone, normalizePhoneNumber } from "@/lib/utils";
 import EmployeeFormWithTabs from "@/views/EmployeeForm";
-import { UserPlus, UserMinus, Search, Phone, Pencil, Trash2, X, AlertTriangle, MessageCircle, Upload, LoaderCircle } from "lucide-react";
+import { UserPlus, UserMinus, Search, Phone, Pencil, Trash2, X, AlertTriangle, MessageCircle, Upload, LoaderCircle, Users, UserRoundCheck, UserRoundX, SlidersHorizontal, ArrowUpRight, BriefcaseBusiness } from "lucide-react";
 
 type EmployeeFlow = "alta" | "baja" | null;
 type ImportRow = { name: string; role: string; phone: string; pin: string; active: boolean; row: number; error: string };
@@ -71,6 +71,7 @@ export default function EmployeesView({ organizationId, employeeFlow = null }: {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"todos" | "activos" | "inactivos">("todos");
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Employee | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Employee | null>(null);
@@ -100,11 +101,11 @@ export default function EmployeesView({ organizationId, employeeFlow = null }: {
     setLoadError("");
     try {
       const [employees, profiles] = await Promise.all([
-        allRows<Employee>((from,to)=>supabase.from("employees").select("id,organization_id,name,phone,pin,active,role,created_at").eq("organization_id",organizationId).order("name").order("id").range(from,to)),
+        allRows<Employee>((from,to)=>supabase.from("employees").select("id,organization_id,name,phone,pin,active,role,employee_number,department,work_center_id,created_at").eq("organization_id",organizationId).order("name").order("id").range(from,to)),
         allRows<{employee_id:string;details:{laboral?:{departamento?:string}}|null}>((from,to)=>supabase.from("employee_profiles").select("employee_id,details").eq("organization_id",organizationId).order("employee_id").range(from,to)),
       ]);
-      const departments = new Map(profiles.map(profile=>[profile.employee_id,profile.details?.laboral?.departamento??""]));
-      setEmployees(employees.map(employee=>({...employee,department:departments.get(employee.id)??""})));
+      const departments = new Map(profiles.map(profile=>[profile.employee_id,profile.details?.laboral?.departamento?.trim()??""]));
+      setEmployees(employees.map(employee=>({...employee,department:departments.get(employee.id)||employee.department||""})));
     } catch (cause) {
       setEmployees([]);
       setLoadError(cause instanceof Error ? cause.message : "No se pudieron cargar todos los empleados.");
@@ -149,9 +150,13 @@ export default function EmployeesView({ organizationId, employeeFlow = null }: {
     };
   }, [organizationId, welcomeFeedback?.deliveryStatus, welcomeFeedback?.messageId, welcomeFeedback?.trackingError]);
 
-  const filtered = employees.filter(
-    (e) => e.name.toLowerCase().includes(search.toLowerCase()) || e.phone.includes(search),
-  );
+  const activeCount = employees.filter((employee) => employee.active).length;
+  const inactiveCount = employees.length - activeCount;
+  const filtered = employees.filter((e) => {
+    const matchesSearch = e.name.toLowerCase().includes(search.toLowerCase()) || e.phone.includes(search) || e.role.toLowerCase().includes(search.toLowerCase());
+    const matchesStatus = statusFilter === "todos" || (statusFilter === "activos" ? e.active : !e.active);
+    return matchesSearch && matchesStatus;
+  });
 
   async function sendWelcome(employee: Employee) {
     setSendingWelcome(employee.id);
@@ -306,13 +311,16 @@ export default function EmployeesView({ organizationId, employeeFlow = null }: {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Empleados</h1>
-          <p className="text-sm text-gray-500 mt-1">Administra a las personas que registran su asistencia</p>
-        </div>
-        <div className="flex flex-wrap gap-2"><button onClick={exportEmployeeWorkbook} disabled={loading || Boolean(loadError) || !filtered.length} className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 disabled:opacity-50">Exportar resultados Excel</button><button onClick={exportEmployees} disabled={loading || Boolean(loadError) || !filtered.length} className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 disabled:opacity-50">Exportar resultados CSV</button><button onClick={() => { setImportError(""); setImportRows([]); setShowImport(true); }} className="inline-flex items-center gap-2 rounded-xl border border-teal-100 bg-white px-4 py-2.5 text-sm font-medium text-teal-700 hover:bg-teal-50"><Upload className="h-4 w-4" />Importar Excel</button><button onClick={() => { setEditing(null); setFormIntent("alta"); setShowForm(true); }} className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-teal-700"><UserPlus className="w-4 h-4" />Alta individual</button></div>
+    <div className="employee-hub space-y-6">
+      <div className="flex items-start justify-between gap-4 max-sm:flex-col">
+        <div><div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[.14em] text-[#275F98]"><Users className="h-4 w-4" />Personas</div><h1 className="text-3xl font-bold tracking-tight text-gray-900">Equipo</h1><p className="mt-1.5 text-sm text-gray-500">Administra colaboradores, puestos y acceso al registro de asistencia.</p></div>
+        <div className="flex flex-wrap gap-2"><button onClick={exportEmployeeWorkbook} disabled={loading || Boolean(loadError) || !filtered.length} className="rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm font-medium text-gray-700 transition hover:border-[#275F98]/30 hover:bg-[#eef2ff] disabled:opacity-50">Excel</button><button onClick={exportEmployees} disabled={loading || Boolean(loadError) || !filtered.length} className="rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm font-medium text-gray-700 transition hover:border-[#275F98]/30 hover:bg-[#eef2ff] disabled:opacity-50">CSV</button><button onClick={() => { setImportError(""); setImportRows([]); setShowImport(true); }} className="inline-flex items-center gap-2 rounded-xl border border-[#d9e1f0] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#18359A] transition hover:bg-[#eef2ff]"><Upload className="h-4 w-4" />Importar</button><button onClick={() => { setEditing(null); setFormIntent("alta"); setShowForm(true); }} className="inline-flex items-center gap-2 rounded-xl bg-[#18359A] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#142d86]"><UserPlus className="h-4 w-4" />Agregar persona</button></div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <article className="employee-stat-card"><span className="employee-stat-icon bg-[#eef2ff] text-[#18359A]"><Users className="h-5 w-5" /></span><div><p>Total del equipo</p><strong>{loading ? "—" : employees.length}</strong></div><ArrowUpRight className="ml-auto h-4 w-4 text-[#7d8eae]" /></article>
+        <article className="employee-stat-card"><span className="employee-stat-icon bg-[#f6f9e8] text-[#647811]"><UserRoundCheck className="h-5 w-5" /></span><div><p>Activos</p><strong>{loading ? "—" : activeCount}</strong></div><span className="ml-auto rounded-full bg-[#f6f9e8] px-2.5 py-1 text-xs font-semibold text-[#51620d]">En plantilla</span></article>
+        <article className="employee-stat-card"><span className="employee-stat-icon bg-[#fff5ee] text-[#a84014]"><UserRoundX className="h-5 w-5" /></span><div><p>Inactivos</p><strong>{loading ? "—" : inactiveCount}</strong></div><span className="ml-auto text-xs text-gray-500">Con historial</span></article>
       </div>
 
       <CompanyWhatsAppCode organizationId={organizationId} />
@@ -321,26 +329,21 @@ export default function EmployeesView({ organizationId, employeeFlow = null }: {
 
       {loadError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">No se pudo cargar el equipo: {loadError}</div>}
 
-      {/* Search */}
-      <div className="relative max-w-md">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar por nombre o teléfono..."
-          className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent"
-        />
-      </div>
+      <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm shadow-[#18359A]/[.03]">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-100 px-5 py-4"><div><h2 className="font-semibold text-gray-900">Directorio</h2><p className="mt-0.5 text-xs text-gray-500">{loading ? "Cargando colaboradores…" : `${filtered.length} ${filtered.length === 1 ? "persona" : "personas"} en la vista`}</p></div>
+          <div className="flex flex-wrap items-center gap-2"><label className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" /><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Nombre, puesto o teléfono" className="w-64 max-w-full rounded-xl border border-gray-200 bg-[#f9faff] py-2.5 pl-9 pr-3 text-sm text-gray-900 placeholder-gray-400 outline-none transition focus:border-[#275F98] focus:ring-2 focus:ring-[#275F98]/10" /></label>
+            <label className="flex items-center gap-2 rounded-xl border border-gray-200 px-3 py-2.5 text-sm text-gray-600"><SlidersHorizontal className="h-4 w-4 text-[#275F98]" /><span className="sr-only">Filtrar por estado</span><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)} className="bg-transparent outline-none"><option value="todos">Todo el equipo</option><option value="activos">Activos</option><option value="inactivos">Inactivos</option></select></label>
+          </div>
+        </div>
 
       {/* Table */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+      <div className="overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center h-64"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-teal-600" /></div>
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-gray-50 flex items-center justify-center mb-3">
-              <Phone className="w-6 h-6 text-gray-300" />
+            <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#eef2ff]">
+              <Users className="h-6 w-6 text-[#275F98]" />
             </div>
             <p className="text-sm font-medium text-gray-900">{employees.length === 0 ? "No hay empleados" : "Sin resultados"}</p>
             <p className="text-xs text-gray-500 mt-1">
@@ -348,75 +351,38 @@ export default function EmployeesView({ organizationId, employeeFlow = null }: {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-gray-100 bg-gray-50/50">
-                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wide px-5 py-3">Empleado</th>
-                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wide px-5 py-3">Puesto</th>
-                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wide px-5 py-3">Departamento</th>
-                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wide px-5 py-3 hidden sm:table-cell">Teléfono</th>
-                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wide px-5 py-3">Estado</th>
-                  <th className="text-right text-xs font-semibold text-gray-500 uppercase tracking-wide px-5 py-3">Acciones</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50">
-                {filtered.map((emp) => (
-                  <tr key={emp.id} className="hover:bg-gray-50/50 transition-colors">
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-full bg-gradient-to-br from-teal-400 to-teal-600 flex items-center justify-center text-white text-sm font-semibold shrink-0">
-                          {emp.name.charAt(0).toUpperCase()}
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium text-gray-900">{emp.name}</p>
-                          <p className="text-xs text-gray-500 sm:hidden">{formatPhone(emp.phone)}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-5 py-3.5"><span className="text-sm text-gray-700">{emp.role || "Equipo"}</span></td>
-                    <td className="px-5 py-3.5"><span className="text-sm text-gray-700">{(emp as Employee & { department?: string }).department || "—"}</span></td>
-                    <td className="px-5 py-3.5 hidden sm:table-cell">
-                      <span className="text-sm text-gray-700">{formatPhone(emp.phone)}</span>
-                    </td>
-                    <td className="px-5 py-3.5">
-                      {emp.active ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Activo
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 bg-gray-100 px-2.5 py-1 rounded-full">
-                          <span className="w-1.5 h-1.5 rounded-full bg-gray-400" /> Inactivo
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-5 py-3.5 text-right">
-                      <div className="inline-flex items-center gap-1">
-                        <button type="button" onClick={() => void sendWelcome(emp)} disabled={!emp.active || sendingWelcome === emp.id} aria-label={`Enviar bienvenida por WhatsApp a ${emp.name}`} title="Enviar bienvenida por WhatsApp" className={`p-2 rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${emp.active ? "text-green-600 hover:bg-green-50" : "text-gray-300"}`}>
-                          {sendingWelcome === emp.id ? <LoaderCircle className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-4 h-4" />}
-                        </button>
-                        <button
-                          onClick={() => { setEditing(emp); setFormIntent(null); setShowForm(true); }}
-                          className="p-2 text-gray-400 hover:text-teal-600 hover:bg-teal-50 rounded-lg transition-colors"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        {emp.active && <button type="button" title={`Dar de baja a ${emp.name}`} aria-label={`Dar de baja a ${emp.name}`} onClick={() => { setEditing(emp); setFormIntent("baja"); setShowForm(true); }} className="inline-flex items-center gap-1 rounded-lg px-2 py-2 text-xs font-medium text-amber-700 hover:bg-amber-50"><UserMinus className="h-4 w-4" />Baja</button>}
-                        <button
-                          onClick={() => setConfirmDelete(emp)}
-                          className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
+            {filtered.map((emp, index) => (
+              <article key={emp.id} className="group relative overflow-hidden rounded-2xl border border-gray-200 bg-white p-4 transition duration-200 hover:-translate-y-0.5 hover:border-[#275F98]/30 hover:shadow-lg hover:shadow-[#18359A]/[.06]">
+                <div className={`absolute inset-x-0 top-0 h-1 ${index % 3 === 1 ? "bg-[#CC531B]" : index % 3 === 2 ? "bg-[#A8C61F]" : "bg-[#275F98]"}`} />
+                <div className="flex items-start gap-3 pt-1">
+                  <div className={`relative grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-lg font-bold text-white ${index % 3 === 1 ? "bg-[#CC531B]" : index % 3 === 2 ? "bg-[#275F98]" : "bg-[#18359A]"}`}>
+                    {emp.name.charAt(0).toUpperCase()}
+                    <span className={`absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full border-2 border-white ${emp.active ? "bg-[#A8C61F]" : "bg-gray-300"}`} />
+                  </div>
+                  <div className="min-w-0 flex-1"><h3 className="truncate text-sm font-semibold text-gray-900">{emp.name}</h3><p className="mt-1 truncate text-xs text-gray-500">{emp.role || "Colaborador"}</p></div>
+                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${emp.active ? "bg-[#f6f9e8] text-[#51620d]" : "bg-gray-100 text-gray-500"}`}>{emp.active ? "Activo" : "Inactivo"}</span>
+                </div>
+                <div className="mt-4 space-y-2 border-t border-gray-100 pt-3 text-xs text-gray-600">
+                  <p className="flex items-center gap-2"><BriefcaseBusiness className="h-3.5 w-3.5 text-[#275F98]" /><span className="truncate">{(emp as Employee & { department?: string }).department || "Sin departamento"}</span></p>
+                  <p className="flex items-center gap-2"><Phone className="h-3.5 w-3.5 text-[#275F98]" />{formatPhone(emp.phone)}</p>
+                </div>
+                <div className="mt-3 flex items-center justify-between border-t border-gray-100 pt-2">
+                  <div className="flex items-center gap-1">
+                    <button type="button" onClick={() => void sendWelcome(emp)} disabled={!emp.active || sendingWelcome === emp.id} aria-label={`Enviar bienvenida por WhatsApp a ${emp.name}`} title="Enviar bienvenida por WhatsApp" className={`rounded-lg p-2 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${emp.active ? "text-[#51620d] hover:bg-[#f6f9e8]" : "text-gray-300"}`}>
+                      {sendingWelcome === emp.id ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <MessageCircle className="h-4 w-4" />}
+                    </button>
+                    <button type="button" onClick={() => { setEditing(emp); setFormIntent(null); setShowForm(true); }} aria-label={`Editar a ${emp.name}`} className="rounded-lg p-2 text-gray-400 transition-colors hover:bg-[#eef2ff] hover:text-[#18359A]"><Pencil className="h-4 w-4" /></button>
+                    {emp.active && <button type="button" title={`Dar de baja a ${emp.name}`} aria-label={`Dar de baja a ${emp.name}`} onClick={() => { setEditing(emp); setFormIntent("baja"); setShowForm(true); }} className="inline-flex items-center gap-1 rounded-lg px-2 py-2 text-xs font-medium text-[#a84014] transition-colors hover:bg-[#fff5ee]"><UserMinus className="h-4 w-4" />Baja</button>}
+                  </div>
+                  <button type="button" onClick={() => setConfirmDelete(emp)} aria-label={`Eliminar a ${emp.name}`} className="rounded-lg p-2 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>
+                </div>
+              </article>
+            ))}
           </div>
         )}
       </div>
+      </section>
 
       {sendingWelcome && <div role="status" className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
         Enviando bienvenida por WhatsApp a {employees.find((employee) => employee.id === sendingWelcome)?.name ?? "el empleado"}…

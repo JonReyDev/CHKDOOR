@@ -3,7 +3,6 @@ export function normalizePhoneNumber(phone: string): string {
   if (!digits) return "";
   if (/^521\d{10}$/.test(digits)) return `52${digits.slice(3)}`;
   if (/^52\d{10}$/.test(digits)) return digits;
-  if (/^1\d{10}$/.test(digits)) return `52${digits.slice(1)}`;
   if (/^\d{10}$/.test(digits)) return `52${digits}`;
   return digits;
 }
