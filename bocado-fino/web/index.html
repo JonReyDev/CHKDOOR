@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bocado Fino Catering | Bocadillos en Texcoco y Chimalhuacán</title>
+  <meta name="description" content="Bocadillos, cuernitos y hojaldras para reuniones y eventos en Texcoco y Chimalhuacán, Estado de México. Pide tu cotización al 55 1761 2332.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="es_MX">
+  <meta property="og:site_name" content="Bocado Fino Catering">
+  <meta property="og:title" content="Bocado Fino Catering | Bocadillos en Texcoco y Chimalhuacán">
+  <meta property="og:description" content="Bocadillos, cuernitos y hojaldras para reuniones y eventos en Texcoco y Chimalhuacán, Estado de México. Pide tu cotización al 55 1761 2332.">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Service",
+    "name": "Catering de bocadillos, cuernitos y hojaldras",
+    "serviceType": "Catering",
+    "provider": {
+      "@type": "LocalBusiness",
+      "name": "Bocado Fino Catering",
+      "telephone": "+525517612332"
+    },
+    "areaServed": [
+      {
+        "@type": "AdministrativeArea",
+        "name": "Texcoco, Estado de México"
+      },
+      {
+        "@type": "AdministrativeArea",
+        "name": "Chimalhuacán, Estado de México"
+      }
+    ]
+  }
+  </script>
+  <style>
+    :root {
+      --ivory: #faf6ed;
+      --pine: #223b31;
+      --ink: #272620;
+      --olive: #575a4e;
+      --terracotta: #9a452c;
+      --sand: #ded0b8;
+      --honey: #f0cb88;
+      --serif: "DM Serif Text", Georgia, "Times New Roman", serif;
+      --sans: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --gutter: 20px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--ivory);
+      color: var(--ink);
+      font: 1rem / 1.55 var(--sans);
+    }
+
+    h1, h2, h3 {
+      margin: 0;
+      color: var(--pine);
+      font-family: var(--serif);
+      font-weight: 400;
+      line-height: 1.04;
+    }
+
+    h1 { font-size: clamp(2.75rem, 6.8vw, 4.75rem); }
+    h2 { font-size: clamp(2rem, 4vw, 3.25rem); }
+    h3 { font-size: clamp(1.75rem, 3vw, 2.375rem); }
+    p, figure { margin: 0; }
+
+    a {
+      color: var(--terracotta);
+      text-underline-offset: .25em;
+    }
+
+    a:focus-visible {
+      outline: 2px solid var(--focus, var(--terracotta));
+      outline-offset: 3px;
+    }
+
+    .container {
+      width: min(1200px, calc(100% - var(--gutter) - var(--gutter)));
+      margin-inline: auto;
+    }
+
+    .site-header { border-bottom: 1px solid var(--sand); }
+
+    .header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px 24px;
+      padding-block: 12px;
+    }
+
+    .brand {
+      color: var(--pine);
+      font: 400 clamp(1.25rem, 2.2vw, 1.65rem) / 1.08 var(--serif);
+      text-decoration: none;
+    }
+
+    .site-header .brand {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+    }
+
+    .navigation {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px 20px;
+      font-size: .9375rem;
+    }
+
+    .navigation a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+    }
+
+    .navigation .quote-link {
+      padding: 6px 16px;
+      border: 1px solid var(--pine);
+      color: var(--pine);
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .navigation .quote-link:hover { background: var(--sand); }
+
+    .hero {
+      display: grid;
+      align-items: center;
+      gap: 28px;
+      padding-block: 36px 56px;
+    }
+
+    .hero h1 {
+      max-width: 14ch;
+      letter-spacing: -.045em;
+      text-wrap: balance;
+    }
+
+    .hero p {
+      max-width: 36ch;
+      margin-block: 18px 24px;
+    }
+
+    .button {
+      display: inline-flex;
+      min-height: 48px;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 22px;
+      background: var(--pine);
+      color: var(--ivory);
+      font-weight: 600;
+      text-align: center;
+      text-decoration: none;
+    }
+
+    .button:hover { text-decoration: underline; }
+
+    .hero img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    figcaption {
+      margin-top: 8px;
+      color: var(--olive);
+      font-size: .875rem;
+      text-align: right;
+    }
+
+    .menu, .packages {
+      display: grid;
+      gap: 24px;
+      padding-block: 26px 56px;
+      border-top: 1px solid var(--sand);
+    }
+
+    .menu-items {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .menu-items li { padding-block: 20px; }
+    .menu-items li + li { border-top: 1px solid var(--sand); }
+    .menu-items li:first-child { padding-top: 0; }
+    .menu-items li:last-child { padding-bottom: 0; }
+    .menu-items p {
+      margin-top: 8px;
+      color: var(--olive);
+    }
+
+    .unit-price {
+      margin-top: 12px;
+      color: var(--olive);
+    }
+
+    .price {
+      color: var(--terracotta);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .package-list {
+      display: grid;
+      gap: 16px;
+    }
+
+    .package {
+      display: grid;
+      align-content: start;
+      gap: 12px;
+      padding: clamp(20px, 3vw, 28px);
+      border: 1px solid var(--sand);
+    }
+
+    .package h3 {
+      font-size: clamp(1.5rem, 2.3vw, 2rem);
+      text-wrap: balance;
+    }
+
+    .package-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 18px;
+      color: var(--olive);
+    }
+
+    .package-pieces {
+      margin: 0;
+      padding-inline-start: 1.15em;
+    }
+
+    .package-pieces li + li { margin-top: 4px; }
+
+    .quote {
+      --focus: var(--honey);
+      background: var(--pine);
+      color: var(--ivory);
+    }
+
+    .quote-inner {
+      display: grid;
+      gap: 24px;
+      padding-block: 56px;
+    }
+
+    .quote h2 { color: inherit; }
+    .quote .area { margin-top: 12px; }
+
+    .quote-actions {
+      display: grid;
+      justify-items: start;
+      gap: 16px;
+    }
+
+    .quote-actions p { max-width: 44ch; }
+    .quote .button { background: var(--honey); color: var(--pine); }
+
+    .call {
+      display: inline-flex;
+      min-height: 44px;
+      align-items: center;
+      color: inherit;
+    }
+
+    .footer-row {
+      display: flex;
+      flex-direction: column;
+      gap: 8px 24px;
+      margin-block: 20px;
+      padding-block: 16px 6px;
+      border-top: 1px solid var(--sand);
+    }
+
+    .footer-row p:not(.brand) {
+      color: var(--olive);
+      font-size: .875rem;
+    }
+
+    @media (max-width: 419px) {
+      .header-row { flex-direction: column; align-items: flex-start; }
+    }
+
+    @media (max-width: 639px) {
+      .quote .button { width: 100%; }
+    }
+
+    @media (min-width: 640px) {
+      :root { --gutter: 32px; }
+      .hero { padding-block: 56px 64px; }
+      .menu, .packages { padding-bottom: 64px; }
+      .quote-inner { padding-block: 64px; }
+    }
+
+    @media (min-width: 880px) {
+      :root { --gutter: 40px; }
+
+      body { font-size: 1.125rem; }
+      .header-row { padding-block: 17px; }
+      .navigation { gap: 32px; }
+
+      .hero {
+        grid-template-columns: minmax(0, 38fr) minmax(0, 62fr);
+        gap: 40px;
+        padding-block: 52px 88px;
+      }
+
+      .hero h1 { font-size: clamp(2.75rem, 5.15vw, 5.25rem); }
+      .hero p { margin-block: 24px 30px; }
+      .button { font-size: 1rem; }
+
+      .menu {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+        gap: 40px;
+        padding-block: 36px 88px;
+      }
+
+      .menu-items li { padding-block: 23px; }
+
+      .packages { padding-block: 36px 88px; }
+
+      .package-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+      .quote-inner {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 40px;
+        padding-block: 88px;
+      }
+
+      .footer-row {
+        flex-direction: row;
+        align-items: baseline;
+        justify-content: space-between;
+        margin-block: 24px;
+      }
+    }
+  </style>
+</head>
+<body id="inicio">
+  <header class="site-header">
+    <div class="container header-row">
+      <a class="brand" href="#inicio">Bocado Fino Catering</a>
+      <nav class="navigation" aria-label="Navegación principal">
+        <a href="#menu">Menú</a>
+        <a class="quote-link" href="#cotizacion">Cotización</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="container hero" aria-labelledby="titulo">
+      <div>
+        <h1 id="titulo">Bocadillos para tu próxima reunión</h1>
+        <p>Bocadillos, cuernitos y hojaldras en Texcoco y Chimalhuacán, Estado de México.</p>
+        <a class="button" href="https://wa.me/525517612332">Pedir cotización</a>
+      </div>
+      <figure>
+        <img src="img/mesa-bocado-fino.webp" width="1440" height="960"
+          alt="Mesa con bocadillos, cuernitos y hojaldras." fetchpriority="high">
+        <figcaption>Imagen ilustrativa</figcaption>
+      </figure>
+    </section>
+
+    <section class="container menu" id="menu" aria-labelledby="titulo-menu">
+      <div>
+        <h2 id="titulo-menu">Menú</h2>
+        <p class="unit-price"><strong class="price">$13.00</strong> por pieza</p>
+      </div>
+      <ul class="menu-items" role="list">
+        <li>
+          <h3>Le Croissant Royal</h3>
+          <p>Croissant de hojaldre con jamón, queso fundente y lechuga.</p>
+        </li>
+        <li>
+          <h3>Petit D’Or (Bocados de Oro)</h3>
+          <p>Esferas de pan artesanal con corteza dorada y centro tierno.</p>
+        </li>
+        <li>
+          <h3>Triángulos de Seda</h3>
+          <p>Sándwiches de miga fina con pan blanco y rellenos frescos.</p>
+        </li>
+        <li>
+          <h3>Rolls Semillados de Autor</h3>
+          <p>Rollitos de masa suave con semillas tostadas.</p>
+        </li>
+        <li><h3>Hojaldres Gourmet</h3></li>
+      </ul>
+    </section>
+
+    <section class="container packages" id="charolas" aria-labelledby="titulo-charolas">
+      <h2 id="titulo-charolas">Charolas y boxes</h2>
+      <div class="package-list">
+        <article class="package">
+          <h3>Charola Social</h3>
+          <p class="package-meta"><strong class="price">$312.00</strong> <span>24 piezas</span></p>
+          <ul class="package-pieces">
+            <li>8 Croissants Reales</li>
+            <li>8 Rolls Semillados</li>
+            <li>8 Hojaldres</li>
+          </ul>
+        </article>
+        <article class="package">
+          <h3>Gran Charola «Bocado Gourmet»</h3>
+          <p class="package-meta"><strong class="price">$650.00</strong> <span>50 piezas</span></p>
+          <ul class="package-pieces">
+            <li>15 Croissants Reales</li>
+            <li>15 Rolls Semillados</li>
+            <li>10 Hojaldres</li>
+            <li>10 Triángulos</li>
+          </ul>
+        </article>
+        <article class="package">
+          <h3>Box Individual</h3>
+          <p class="package-meta"><strong class="price">$156.00</strong> <span>12 piezas</span></p>
+          <ul class="package-pieces">
+            <li>4 Croissants Reales</li>
+            <li>4 Rolls Semillados</li>
+            <li>4 Triángulos</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section class="quote" id="cotizacion" aria-labelledby="titulo-cotizacion">
+      <div class="container quote-inner">
+        <div>
+          <h2 id="titulo-cotizacion">Pide tu cotización</h2>
+          <p class="area">Texcoco y Chimalhuacán, Estado de México</p>
+        </div>
+        <div class="quote-actions">
+          <p>Comparte la fecha de tu evento, el municipio y la cantidad aproximada de piezas.</p>
+          <a class="button" href="https://wa.me/525517612332">Enviar mensaje</a>
+          <a class="call" href="tel:+525517612332">Llama al 55 1761 2332</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="container">
+    <div class="footer-row">
+      <p class="brand">Bocado Fino Catering</p>
+      <p>Texcoco y Chimalhuacán, Estado de México</p>
+    </div>
+  </footer>
+</body>
+</html>
