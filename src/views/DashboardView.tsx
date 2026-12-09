@@ -7,32 +7,12 @@ import { allRows } from "@/lib/query";
 import { calculateJourneys, dateAt, offsetDate, weekStart, scheduleFor, type Schedule, type Assignment, type Journey } from "@/lib/jornada";
 import { zonedDateTime } from "@/lib/utils";
 import { formatHours } from "@/lib/utils";
-import { Check, AlarmClock, UserX, Clock3, GripVertical, ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, AlarmClock, UserX, Clock3 } from "lucide-react";
 import { useReveal } from "@/hooks/useReveal";
 
 type Summary = { present: number; absent: number; late: number; overtime: number; scheduled: boolean; pending: boolean };
 
-const defaultOrder = ["Presentes", "Ausentes", "Retardos", "Horas extras"];
-
-export default function DashboardView({ organizationId, timeZone, onViewRecords, onViewOvertime, userId }: { organizationId: string; timeZone: string; onViewRecords: () => void; onViewOvertime: () => void; userId: string }) {
-  const storageKey = `chkdoor-dashboard-cards:${userId}:${organizationId}`;
-  const [cardOrder, setCardOrder] = useState<string[]>(() => {
-    try {
-      const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "null");
-      if (Array.isArray(saved) && saved.length === defaultOrder.length && new Set(saved).size === defaultOrder.length && saved.every((value) => defaultOrder.includes(value))) return saved;
-    } catch { /* Use the default order when storage is unavailable. */ }
-    return defaultOrder;
-  });
-  const [draggedCard, setDraggedCard] = useState<string | null>(null);
-  function moveCard(label: string, target: number) {
-    setCardOrder((current) => {
-      const next = current.filter((item) => item !== label);
-      next.splice(target, 0, label);
-      try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* Keep the order for this session. */ }
-      return next;
-    });
-  }
-
+export default function DashboardView({ organizationId, timeZone, onViewRecords, onViewOvertime }: { organizationId: string; timeZone: string; onViewRecords: () => void; onViewOvertime: () => void }) {
   const [selectedCard, setSelectedCard] = useState<string | null>(null);
   const [absentEmployees, setAbsentEmployees] = useState<Employee[]>([]);
   const detailRef = useRef<HTMLElement>(null);
@@ -104,9 +84,10 @@ export default function DashboardView({ organizationId, timeZone, onViewRecords,
   return <div ref={revealRoot} className="space-y-6">
     <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold text-gray-900">Resumen de hoy</h1><span className="rounded-xl bg-white px-4 py-2 text-sm font-medium text-gray-500">{new Intl.DateTimeFormat("es-MX", { timeZone, dateStyle: "medium" }).format(new Date())}</span></header>
     {error ? <div role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}<button type="button" onClick={() => void loadDashboard()} className="ml-3 underline">Reintentar</button></div> : !summary ? <p role="status" className="py-12 text-center text-gray-500">Cargando resumen…</p> : <>
-      <p className="text-xs text-gray-500">Selecciona una tarjeta para ver el detalle. Arrástrala o usa las flechas para cambiar su orden.</p>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">{[...cards].sort((a, b) => cardOrder.indexOf(a.label) - cardOrder.indexOf(b.label)).map(({ label, value, detail, icon: Icon, color }, index) => <SpotlightCard theme="light" spotlightColor="#275F98" intensity={0.25} proximity={0} key={label} data-card={label} draggable onDragStart={(event) => { setDraggedCard(label); event.dataTransfer.setData("text/plain", label); event.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => setDraggedCard(null)} onDragOver={(event) => { if (draggedCard) event.preventDefault(); }} onDrop={(event) => { event.preventDefault(); if (draggedCard) moveCard(draggedCard, index); setDraggedCard(null); }} className={`dashboard-card relative flex items-center gap-4 rounded-2xl border border-gray-100 bg-white px-5 pb-5 pt-10 shadow-sm ${draggedCard === label ? "opacity-50" : ""}`}>
-        <div className="absolute inset-x-3 top-2 flex items-center justify-between text-gray-400"><GripVertical aria-hidden="true" className="h-4 w-4 cursor-grab" /><div className="flex gap-1"><button type="button" disabled={index === 0} onClick={() => moveCard(label, index - 1)} aria-label={`Mover ${label} antes`} className="rounded p-1 hover:bg-gray-100 disabled:opacity-30"><ChevronLeft className="h-4 w-4" /></button><button type="button" disabled={index === cards.length - 1} onClick={() => moveCard(label, index + 1)} aria-label={`Mover ${label} después`} className="rounded p-1 hover:bg-gray-100 disabled:opacity-30"><ChevronRight className="h-4 w-4" /></button></div></div><button type="button" onClick={() => setSelectedCard(label)} aria-label={`Ver detalle de ${label}`} aria-pressed={selectedCard === label} className="flex w-full items-center gap-4 rounded-xl text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"><span className={`grid h-14 w-14 shrink-0 place-items-center rounded-full ${color}`}><Icon className="h-7 w-7" /></span><div><h2 className="text-sm font-medium text-gray-500">{label}</h2><p className="mt-1 text-3xl font-bold text-gray-900"><AnimatedMetric value={value}/></p></div><span className="sr-only">{detail}</span><span aria-hidden="true" className="ml-auto text-blue-700">→</span></button></SpotlightCard>)}</div>
+      <p className="text-sm text-gray-500">Selecciona una tarjeta para ver las personas incluidas en cada indicador.</p>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">{cards.map(({ label, value, detail, icon: Icon, color }) => <SpotlightCard theme="light" spotlightColor="#275F98" intensity={0.25} proximity={0} key={label} data-card={label} className="dashboard-card relative flex items-center gap-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+        <button type="button" onClick={() => setSelectedCard(label)} aria-label={`Ver detalle de ${label}`} aria-pressed={selectedCard === label} className="flex w-full items-center gap-4 rounded-xl text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"><span className={`grid h-14 w-14 shrink-0 place-items-center rounded-xl ${color}`}><Icon className="h-7 w-7" /></span><span className="min-w-0"><span className="block text-sm font-medium text-gray-500">{label}</span><span className="mt-1 block text-3xl font-bold text-gray-900"><AnimatedMetric value={value}/></span><span className="mt-1 block text-xs leading-5 text-gray-500">{detail}</span></span><span aria-hidden="true" className="ml-auto text-blue-700">→</span></button>
+      </SpotlightCard>)}</div>
       {selectedCard && <section ref={detailRef} tabIndex={-1} aria-label={`Detalle de ${selectedCard}`} className="rounded-2xl border border-blue-100 bg-white p-6 shadow-sm focus:outline-none">
         <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-bold text-gray-900">{selectedCard} de hoy</h2><button type="button" onClick={() => setSelectedCard(null)} className="text-sm font-semibold text-blue-700">Cerrar detalle</button></div>
         {selectedCard === "Horas extras" && <button type="button" onClick={onViewOvertime} className="mt-3 text-sm font-semibold text-blue-700 hover:underline">Revisar en Horas extras →</button>}

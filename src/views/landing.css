@@ -43,3 +43,33 @@
 .cd-operation-grid p, .cd-operation-close { font-size: 14px; line-height: 1.95; color: #40577c; }
 .cd-operation-close { max-width: 780px; margin-top: 35px; }
 @media(max-width:650px) { .cd-operation-grid { grid-template-columns: 1fr; gap: 20px; } }
+
+.cd-eyebrow { font-size: 12px; }
+.cd-features p, .cd-steps p { font-size: 14px; }
+.cd-small, .cd-floating small, .cd-footer p, .cd-feature-top > span, .cd-step-num { font-size: 12px; }
+.cd-art-top, .cd-art-bottom { font-size: 10px; }
+.cd-demo-note p, .cd-final p:not(.cd-eyebrow) { font-size: 13px; }
+.cd-chat-head small, .cd-today, .cd-bubble small, .cd-demo-caption, .cd-footer small { font-size: 11px; }
+.cd-chat-actions button { font-size: 12px; }
+.cd-preview-stack { display: grid; align-content: center; gap: 14px; min-width: 0; }
+.cd-product-demo { max-width: 440px; }
+.cd-panel-preview { width: min(100%, 440px); margin: 0 auto; padding: 16px 18px; border: 1px solid #d9e1f0; border-radius: 12px; background: #fff; box-shadow: 0 8px 24px #18359a0c; }
+.cd-panel-preview header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cd-panel-preview header div > span { color: #576b8d; font-size: 11px; font-weight: 600; letter-spacing: .08em; }
+.cd-panel-preview h3 { margin: 4px 0 0; color: #142852; font-size: 16px; }
+.cd-panel-status { flex: 0 0 auto; border-radius: 999px; background: #f6f9e8; padding: 5px 9px; color: #51620d; font-size: 11px; font-weight: 600; }
+.cd-panel-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; border-top: 1px solid #ebeff8; padding-top: 13px; }
+.cd-panel-avatar { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: #dfe7fd; color: #18359a; font-size: 13px; font-weight: 700; }
+.cd-panel-row > div { min-width: 0; flex: 1; }
+.cd-panel-row strong, .cd-panel-row small { display: block; }
+.cd-panel-row strong { color: #142852; font-size: 13px; }
+.cd-panel-row small { margin-top: 2px; color: #576b8d; font-size: 12px; }
+.cd-panel-arrow { color: #18359a; font-size: 19px; }
+@media(max-width:650px) {
+  .cd-eyebrow { font-size: 11px; }
+  .cd-final .cd-eyebrow { font-size: 11px; }
+  .cd-preview-stack { gap: 12px; }
+  .cd-panel-preview { padding: 14px; }
+  .cd-panel-row { gap: 9px; }
+  .cd-panel-row small { font-size: 11px; }
+}

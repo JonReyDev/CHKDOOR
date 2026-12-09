@@ -25,20 +25,20 @@ import { hasSupabaseClientConfig, supabase } from "@/lib/supabase";
 type Tab = "dashboard" | "attendance" | "employees" | "schedules" | "incidents" | "overtime" | "reports" | "audit" | "company";
 
 const navItems: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
-  { id: "dashboard", label: "Asistencias", icon: Clock },
+  { id: "dashboard", label: "Resumen", icon: LayoutDashboard },
   { id: "attendance", label: "Registros", icon: FileText },
   { id: "incidents", label: "Incidencias", icon: AlertTriangle },
   { id: "schedules", label: "Horarios", icon: Clock },
   { id: "overtime", label: "Horas extras", icon: Clock },
   { id: "reports", label: "Reportes", icon: FileText },
   { id: "audit", label: "Aclaraciones", icon: FileText },
-  { id: "attendance", label: "Registros irregulares", icon: AlertTriangle },
   { id: "employees", label: "Empleados", icon: Users },
+  { id: "company", label: "Configuración", icon: Settings },
 ];
 
 function App() {
   const [active, setActive] = useState<Tab>("dashboard");
-  const [activeSection, setActiveSection] = useState("Asistencias");
+  const [activeSection, setActiveSection] = useState("Resumen");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sessionUser, setSessionUser] = useState<{ id: string; email?: string; companyName?: string; fullName?: string; requestedPlan?: string } | null>(null);
   const [showLogin, setShowLogin] = useState(() => ["/login", "/mi-jornada", "/plataforma"].includes(window.location.pathname));
@@ -141,7 +141,7 @@ function App() {
   const companyView = (organizationId: string) => {
     const premium = (content: React.ReactNode) => <PremiumGate organizationId={organizationId} onConfigure={() => { setActive("company"); setActiveSection("Configuración"); }}>{content}</PremiumGate>;
     switch (active) {
-      case "dashboard": return <DashboardView onViewOvertime={() => { setOrganizationId(organizationId); localStorage.setItem("chkdoor-selected-organization-v1", organizationId); setActive("overtime"); setActiveSection("Horas extras"); }} userId={sessionUser.id} onViewRecords={() => { setActive("attendance"); setActiveSection("Registros"); }} key={organizationId} organizationId={organizationId} timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />;
+      case "dashboard": return <DashboardView onViewOvertime={() => { setOrganizationId(organizationId); localStorage.setItem("chkdoor-selected-organization-v1", organizationId); setActive("overtime"); setActiveSection("Horas extras"); }} onViewRecords={() => { setActive("attendance"); setActiveSection("Registros"); }} key={organizationId} organizationId={organizationId} timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />;
       case "attendance": return null;
       case "employees": return <EmployeesView key={organizationId} organizationId={organizationId} />;
       case "schedules": return <SchedulesView timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} key={organizationId} organizationId={organizationId} />;
@@ -154,7 +154,7 @@ function App() {
   };
 
   const currentView = () => {
-    if (active === "attendance") return <RecordsView irregularOnly={activeSection === "Registros irregulares"} organizations={organizations.filter((org) => !org.archived_at || org.id === organizationId)} selectedCompany={organizationId} onCompanyChange={(id) => { setOrganizationId(id); localStorage.setItem("chkdoor-selected-organization-v1", id); }} />;
+    if (active === "attendance") return <RecordsView organizations={organizations.filter((org) => !org.archived_at || org.id === organizationId)} selectedCompany={organizationId} />;
     const visible = organizationId === "all" ? organizations.filter((organization) => !organization.archived_at) : organizations.filter((organization) => organization.id === organizationId);
     return <div className="space-y-8">
       {active === "company" && <button type="button" onClick={() => { setShowCreateOrganization(true); }} className="inline-flex items-center gap-2 rounded-xl border border-teal-100 bg-white px-4 py-2.5 text-sm font-medium text-teal-700 hover:bg-teal-50"><Plus className="h-4 w-4" />Agregar empresa</button>}
@@ -231,9 +231,9 @@ function App() {
 
       {/* Main */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="panel-topbar hidden h-20 shrink-0 items-center justify-between border-b border-gray-100 bg-white px-8 lg:flex">
-          <div><p className="product-eyebrow">ESPACIO DE TRABAJO</p><span className="text-sm font-semibold text-gray-900">Reloj checador · CHKDor</span></div>
-          <div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-full bg-blue-50 font-bold text-blue-700">{(sessionUser.fullName || sessionUser.email || "A").charAt(0).toUpperCase()}</span><div><p className="text-sm font-semibold text-gray-900">{sessionUser.fullName || sessionUser.email}</p><p className="text-xs text-gray-500">Administración</p></div></div>
+        <header className="panel-topbar hidden min-h-20 shrink-0 items-center justify-between gap-6 border-b border-gray-100 bg-white px-8 py-3 lg:flex">
+          <label className="flex min-w-0 items-center gap-3 text-sm font-medium text-gray-600"><Building2 className="h-4 w-4 shrink-0 text-teal-600" /><span className="sr-only">Empresa activa</span><select aria-label="Empresa activa" value={organizationId} onChange={(event) => { setOrganizationId(event.target.value); localStorage.setItem("chkdoor-selected-organization-v1", event.target.value); }} className="max-w-72 truncate rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900"><option value="all">Todas las empresas</option>{organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}{organization.archived_at ? " (Archivada)" : ""}</option>)}</select><span className="hidden text-sm font-semibold text-gray-900 xl:inline">Reloj checador · CHKDor</span></label>
+          <div className="flex shrink-0 items-center gap-5"><LiveClock timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} /><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-full bg-blue-50 font-bold text-blue-700">{(sessionUser.fullName || sessionUser.email || "A").charAt(0).toUpperCase()}</span><div><p className="text-sm font-semibold text-gray-900">{sessionUser.fullName || sessionUser.email}</p><p className="text-xs text-gray-500">Administración</p></div></div></div>
         </header>
 
         {/* Mobile header */}
@@ -252,14 +252,7 @@ function App() {
 
         {/* Content */}
         <main ref={panelMotion} className="admin-main flex-1 p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto w-full">
-          <div className="mb-5 hidden items-center justify-between gap-3 rounded-2xl border border-gray-100 bg-white px-4 py-3 shadow-sm lg:flex">
-            <label className="flex items-center gap-3 text-sm font-medium text-gray-600"><Building2 className="h-4 w-4 text-teal-600" /><span>Empresas</span><select aria-label="Empresas" value={organizationId} onChange={(event) => { setOrganizationId(event.target.value); localStorage.setItem("chkdoor-selected-organization-v1", event.target.value); }} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900"><option value="all">Todas las empresas</option>{organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}{organization.archived_at ? " (Archivada)" : ""}</option>)}</select></label>
-          </div>
-          <nav aria-label="Secciones del reloj checador" className="admin-top-nav mb-5 flex gap-1 overflow-x-auto border-b border-gray-200 bg-white px-2">
-            {navItems.map((item) => <button key={item.label} type="button" aria-current={activeSection === item.label ? "page" : undefined} onClick={() => { setActive(item.id); setActiveSection(item.label); }} className={`admin-top-nav-item whitespace-nowrap px-3 py-4 text-sm ${activeSection === item.label ? "is-active" : ""}`}>{item.label}</button>)}
-            <button type="button" aria-current={active === "company" ? "page" : undefined} onClick={() => { setActive("company"); setActiveSection("Configuración"); }} className={`admin-top-nav-settings ml-auto whitespace-nowrap px-3 py-4 text-sm ${active === "company" ? "is-active" : ""}`}><Settings className="mr-1 inline h-4 w-4"/>Configurar reloj</button>
-          </nav>
-          <div className="mb-5 flex justify-end"><LiveClock timeZone={organizations.find((organization) => organization.id === organizationId)?.time_zone ?? "America/Mexico_City"} /></div>
+          <div className="mb-5 flex justify-end lg:hidden"><LiveClock timeZone={organizations.find((organization) => organization.id === organizationId)?.time_zone ?? "America/Mexico_City"} /></div>
           <Suspense fallback={<p role="status" className="p-8 text-gray-500">Cargando sección…</p>}>{currentView()}</Suspense>
         </main>
       </div>
