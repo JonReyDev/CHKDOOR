@@ -9,7 +9,7 @@ import {checkConfirmation,commandHelp} from '../supabase/functions/_shared/whats
 import {normalizePhoneNumber} from '../src/lib/utils.ts';
 function setup({result={status:'ask_start'},fails=false}={}) {
  const calls=[];const sends=[];const punches=[];const handled=new Set();
- const employee={id:'employee',organization_id:'company',name:'Worker',active:true,phone:'525500000001'};
+ const employee={id:'employee',organization_id:'company',name:'Worker',active:true,phone:'525500000001',whatsapp_opt_in_at:'2026-12-01T12:00:00Z'};
  const db={from(table){const q={select(){return q;},eq(key,value){q[key]=value;return q;},insert(row){if(table==='clock_entries')punches.push(row);q.row=row;return q;},
   async maybeSingle(){if(table==='employees')return {data:employee,error:null};if(table==='whatsapp_help_receipts')return {data:handled.has(q.provider_message_id)?{provider_message_id:q.provider_message_id}:null,error:null};return {data:null,error:null};},
   async single(){return {data:{id:'event'},error:null};},async upsert(){return {error:null};},
@@ -20,7 +20,7 @@ function setup({result={status:'ask_start'},fails=false}={}) {
   fetch:async(_url,options)=>{sends.push(JSON.parse(options.body));return Response.json({messages:[{id:'reply'}]});},
  });vm.runInContext(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText,context);
  return {calls,sends,punches,run:async(command,id='message')=>{
-  const body=JSON.stringify({entry:[{changes:[{value:{messages:[{id,from:'525500000001',timestamp:'1794142800',text:{body:command}}]}}]}]});
+  const body=JSON.stringify({entry:[{changes:[{value:{metadata:{phone_number_id:'sender'},messages:[{id,from:'525500000001',timestamp:'1794142800',text:{body:command}}]}}]}]});
   const signature=createHmac('sha256','secret').update(body).digest('hex');
   return context.app.fetch(new Request('https://example.test',{method:'POST',body,headers:{'x-hub-signature-256':`sha256=${signature}`}}),{supabaseAdmin:db});
  }};

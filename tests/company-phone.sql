@@ -7,6 +7,8 @@ begin
  select id into org_b from public.register_organization('Phone company B','America/Mexico_City','empresa',5,'',owner_id||'@test.invalid','');
  insert into public.employees(id,name,phone,organization_id) values(emp_a,'Shared A','+52 55 1234 5678',org_a),(emp_b,'Shared B','5215512345678',org_b);
  if (select count(*) from public.employees where phone_key='525512345678')<>2 then raise exception 'TEST FAILED: cross-company phone rejected or normalization mismatch'; end if;
+ insert into public.employees(name,phone,organization_id) values('Mexican collision case','4155550123',org_a),('US collision case','+1 415 555 0123',org_a);
+ if (select count(distinct phone_key) from public.employees where name in ('Mexican collision case','US collision case'))<>2 then raise exception 'TEST FAILED: US phone collided with Mexican phone'; end if;
  begin
   insert into public.employees(name,phone,organization_id) values('Duplicate in A','5512345678',org_a);
   raise exception 'TEST FAILED: normalized duplicate in company allowed';

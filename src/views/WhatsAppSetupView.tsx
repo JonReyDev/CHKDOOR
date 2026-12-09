@@ -11,19 +11,6 @@ import {
 type SimulatedCheck = { id: number; message: string; type: "in" | "out" | "break_start" | "break_end" | "ignored"; breakPaid: boolean; at: Date };
 
 export default function WhatsAppSetupView({ organizationId }: { organizationId: string }) {
-  const [pin, setPin] = useState("");
-  const [registering, setRegistering] = useState(false);
-  const [registration, setRegistration] = useState<string | null>(null);
-  async function registerNumber() {
-    if (!/^\d{6}$/.test(pin)) return;
-    setRegistering(true);
-    setRegistration(null);
-    try {
-      const { data, error } = await supabase.functions.invoke("whatsapp-send-welcome", { body: { action: "register", organizationId, pin } });
-      setRegistration(error ? await getFunctionErrorMessage(error) : `${data.message}${data.code ? ` Código ${data.code}${data.subcode ? ` / ${data.subcode}` : ""}.` : ""}`);
-    } catch { setRegistration("No se pudo confirmar el registro. Revisa el estado en Meta antes de reintentar."); }
-    finally { setPin(""); setRegistering(false); }
-  }
   const [testing, setTesting] = useState(false);
   const [connection, setConnection] = useState<string | null>(null);
   async function diagnose() {
@@ -72,7 +59,7 @@ export default function WhatsAppSetupView({ organizationId }: { organizationId: 
     {
       icon: KeyRound,
       title: "Paso 2 — Configurar el token de verificación",
-      desc: "Genera un valor aleatorio y guárdalo en Supabase > Edge Functions > Secrets como WHATSAPP_VERIFY_TOKEN; pega exactamente el mismo valor en la verificación del webhook en Meta. Este es el token de verificación del callback, no el token de acceso de WhatsApp.",
+      desc: "Genera un valor aleatorio y guárdalo en Supabase > Edge Functions > Secrets como WHATSAPP_VERIFY_TOKEN; pega exactamente el mismo valor en la verificación del webhook en Meta. Este es el token de verificación del callback, no el token de acceso de WhatsApp. Antes de enviar cualquier mensaje, la empresa debe obtener permiso explícito del trabajador; regístralo en su expediente y conserva la evidencia. La persona puede enviar BAJA para bloquear mensajes.",
       action: { label: "Configurar secreto", value: "WHATSAPP_VERIFY_TOKEN", id: "secret-name", isSecretName: true },
     },
     {
@@ -84,26 +71,26 @@ export default function WhatsAppSetupView({ organizationId }: { organizationId: 
     {
       icon: Smartphone,
       title: "Paso 4 — Probar con número de prueba",
-      desc: "Meta incluye un número de prueba y una lista de destinatarios permitidos en la configuración de API. Agrega ahí el número de prueba que controlarás y registra también al empleado en CHKDOOR con su código de país. Cuando el webhook esté verificado y la app suscrita a la cuenta de WhatsApp, envía ENTRADA o SALIDA al número de prueba y confirma el registro en el panel.",
+      desc: "Meta incluye un número de prueba y una lista de destinatarios permitidos en la configuración de API. Agrega ahí el número de prueba que controlarás y registra también al empleado en CHKDOOR con su código de país. Registra primero el consentimiento de WhatsApp en el expediente del empleado. Cuando el webhook esté verificado y la app suscrita a la cuenta de WhatsApp, envía ENTRADA o SALIDA al número de prueba y confirma el registro en el panel.",
     },
     {
       icon: Zap,
       title: "Paso 5 — Registrar el número de producción",
-      desc: "En WhatsApp Manager, agrega el número que usarás y verifícalo mediante SMS o llamada. Si ya está activo en WhatsApp o WhatsApp Business, completa la migración que Meta solicite. Copia el Phone Number ID (no el número de teléfono) y configura WHATSAPP_PHONE_NUMBER_ID y WHATSAPP_ACCESS_TOKEN en los secretos de Supabase. Después, usa aquí «Registrar número en Cloud API» con el PIN de verificación en dos pasos de seis dígitos. Mantén los tokens solo en Supabase; no los pegues en el código ni los compartas.",
+      desc: "En WhatsApp Manager, agrega el número que usarás y verifícalo mediante SMS o llamada. Si ya está activo en WhatsApp o WhatsApp Business, completa la migración que Meta solicite. Copia el Phone Number ID (no el número de teléfono) y configura WHATSAPP_PHONE_NUMBER_ID y WHATSAPP_ACCESS_TOKEN en los secretos de Supabase. Usa un token de System User con whatsapp_business_messaging y whatsapp_business_management, y asígnale acceso a las cuentas de WhatsApp y Messaging. El nombre visible debe coincidir con la razón social de Meta o con una marca cuya relación con el negocio sea demostrable. Las funciones usan Graph API v27.0 por defecto y comparten la variable WHATSAPP_GRAPH_API_VERSION si debes cambiarla. El registro del remitente compartido y su PIN de verificación en dos pasos son exclusivos del administrador de plataforma; solicita que complete ese paso. Mantén los tokens solo en Supabase; no los pegues en el código ni los compartas.",
       link: { label: "Documentación Meta", url: "https://developers.facebook.com/docs/whatsapp/cloud-api/get-started" },
     },
     {
       icon: Send,
       title: "Paso 6 — Crear y enviar las plantillas a revisión",
-      desc: "Las plantillas deben estar aprobadas en la misma cuenta de WhatsApp que usa el número remitente. Con variables posicionales, la bienvenida chkdoor_bienvenida usa {{1}} para el nombre; la incidencia chkdoor_incidencia usa {{1}} nombre, {{2}} tipo y {{3}} hora programada. Para incidencia, copia este cuerpo: «Hola {{1}}, detectamos la incidencia {{2}} en tu asistencia. Tu horario estaba programado para las {{3}}; revisa los detalles en la app.» Deja texto después de {{3}}. Si la plantilla usa variables con nombre, configura WHATSAPP_WELCOME_TEMPLATE_PARAMETER_NAMES o WHATSAPP_INCIDENT_TEMPLATE_PARAMETER_NAMES con los nombres exactos, sin llaves y separados por comas en el orden de los valores. Configura el idioma como es_MX y la categoría como Utilidad; Meta determina la categoría final y el estado de aprobación.",
+      desc: "Las plantillas deben estar aprobadas en la misma cuenta de WhatsApp que usa el número remitente. Sustituye [NOMBRE VISIBLE APROBADO EN META] por el nombre exacto aprobado para el perfil del número antes de enviar las plantillas a revisión. Con variables posicionales, la bienvenida chkdoor_bienvenida usa {{1}} para el nombre; la incidencia chkdoor_incidencia usa {{1}} nombre, {{2}} tipo y {{3}} hora programada. Para incidencia, copia este cuerpo: «Hola {{1}}, detectamos la incidencia {{2}} en tu asistencia. Tu horario estaba programado para las {{3}}; revisa los detalles en la app.» Deja texto después de {{3}}. Si la plantilla usa variables con nombre, configura WHATSAPP_WELCOME_TEMPLATE_PARAMETER_NAMES o WHATSAPP_INCIDENT_TEMPLATE_PARAMETER_NAMES con los nombres exactos, sin llaves y separados por comas en el orden de los valores. Configura el idioma como es_MX y la categoría como Utilidad; Meta determina la categoría final y el estado de aprobación. Cambiar una plantilla activa requiere volver a enviarla a revisión.",
       action: {
         label: "Copiar plantilla de bienvenida",
-        value: "Hola {{1}}, tu registro en CHKDor está listo. Puedes enviar un mensaje a este número para registrar tu asistencia.",
+        value: "Hola {{1}}, tu registro de asistencia en [NOMBRE VISIBLE APROBADO EN META] está listo. Puedes enviar un mensaje a este número para registrar tu asistencia. Para dejar de recibir mensajes, envía BAJA.",
         id: "welcome-template",
       },
       secondAction: {
         label: "Copiar plantilla de incidencia",
-        value: "Hola {{1}}, detectamos la incidencia {{2}} en tu asistencia. Tu horario estaba programado para las {{3}}; revisa los detalles en la app.",
+        value: "Hola {{1}}, [NOMBRE VISIBLE APROBADO EN META] detectó la incidencia {{2}} en tu asistencia. Tu horario estaba programado para las {{3}}; revisa los detalles en la app. Para dejar de recibir mensajes, envía BAJA.",
         id: "incident-template",
       },
       link: { label: "Guía de plantillas de Meta", url: "https://developers.facebook.com/docs/whatsapp/message-templates/" },
@@ -125,16 +112,6 @@ export default function WhatsAppSetupView({ organizationId }: { organizationId: 
         <p className="mt-1 text-sm text-gray-600">Consulta el número con las credenciales guardadas en el servidor, sin enviar mensajes.</p>
         <button type="button" disabled={testing} onClick={() => void diagnose()} className="mt-3 rounded-xl bg-teal-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{testing ? "Comprobando…" : "Comprobar conexión"}</button>
         {connection && <p role="status" className="mt-3 text-sm text-gray-800">{connection}</p>}
-      </section>
-
-      <section className="rounded-2xl border border-gray-200 bg-white p-5">
-        <h2 className="font-semibold text-gray-900">Registrar el número en Cloud API</h2>
-        <p className="mt-1 text-sm text-gray-600">Solo el propietario puede registrar el número configurado. Introduce su PIN de verificación en dos pasos de seis dígitos; si es el primer registro, elige uno y consérvalo de forma segura. Este PIN no es el código de SMS. Se envía a Meta para registrar el número y configurar su protección. No se guarda en CHKDor.</p>
-        <form className="mt-3 flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void registerNumber(); }}>
-          <input aria-label="PIN de registro de WhatsApp" type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{6}" maxLength={6} required value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))} placeholder="PIN de 6 dígitos" className="rounded-xl border border-gray-200 px-3 py-2" />
-          <button type="submit" disabled={registering || pin.length !== 6} className="rounded-xl bg-teal-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{registering ? "Registrando…" : "Registrar número en Meta"}</button>
-        </form>
-        {registration && <p role="status" className="mt-3 text-sm text-gray-800">{registration}</p>}
       </section>
 
       <div className="bg-amber-50 rounded-2xl border border-amber-200 p-5">

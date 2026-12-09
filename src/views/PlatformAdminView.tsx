@@ -1,7 +1,7 @@
 import { SpeiBankSettings, SpeiPaymentForm, SpeiRequestsAdmin } from '@/components/ManualBillingAdmin';
 import { useEffect, useState } from 'react';
-import { Building2, Users, CreditCard, ShieldCheck, Search, LogOut, ArrowLeft } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { Building2, Users, CreditCard, ShieldCheck, Search, LogOut, ArrowLeft, MessageCircle } from 'lucide-react';
+import { getFunctionErrorMessage, supabase } from '@/lib/supabase';
 
 type Access = { active: boolean; premium: boolean; status: string; plan_id?: string; seats: number; paid_until?: string };
 type Company = { id: string; name: string; owner_email: string; contact_email?: string; active_employees: number; entitlement: Access; archived_at?: string; created_at: string };
@@ -27,6 +27,7 @@ export default function PlatformAdminView({ email, onSignOut }: { email?: string
  const [loading,setLoading] = useState(true); const [error,setError] = useState(''); const [detailError,setDetailError] = useState(''); const [revision,setRevision] = useState(0);
  const [action,setAction] = useState('grant_access'); const [reason,setReason] = useState(''); const [plan,setPlan] = useState('empresa'); const [seats,setSeats] = useState(25); const [ends,setEnds] = useState('');
  const [confirm,setConfirm] = useState(false); const [busy,setBusy] = useState(false); const [notice,setNotice] = useState('');
+ const [whatsappPin,setWhatsappPin] = useState(''); const [whatsappBusy,setWhatsappBusy] = useState(false); const [whatsappNotice,setWhatsappNotice] = useState('');
  useEffect(() => {
   let cancelled=false; setLoading(true); setError('');
   void supabase.rpc('platform_companies',{search_text:search,access_filter:filter,page_number:page}).then(({data,error:queryError})=>{
@@ -58,10 +59,30 @@ export default function PlatformAdminView({ email, onSignOut }: { email?: string
   }catch(cause){setDetailError(cause instanceof Error?cause.message:'No se pudo guardar el cambio.');}
   finally{setBusy(false);}
  }
+ async function registerWhatsAppSender(){
+  if(!/^\d{6}$/.test(whatsappPin))return;
+  setWhatsappBusy(true);setWhatsappNotice('');
+  try{
+   const {data,error:invokeError}=await supabase.functions.invoke('whatsapp-send-welcome',{body:{action:'register',pin:whatsappPin}});
+   setWhatsappNotice(invokeError?await getFunctionErrorMessage(invokeError):`${data.message}${data.code?` Código ${data.code}${data.subcode?` / ${data.subcode}`:''}.`:''}`);
+  }catch{setWhatsappNotice('No se pudo confirmar el registro. Comprueba el estado del número en Meta antes de volver a intentarlo.');}
+  finally{setWhatsappPin('');setWhatsappBusy(false);}
+ }
  return <div className="min-h-screen bg-slate-50 text-slate-900">
   <header className="border-b bg-white"><div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-5"><div className="flex items-center gap-3"><span className="rounded-2xl bg-teal-50 p-3 text-teal-700"><ShieldCheck className="h-7 w-7"/></span><div><p className="text-xs font-bold uppercase tracking-widest text-teal-700">CHKDOOR</p><h1 className="text-xl font-bold">Administración de la plataforma</h1></div></div><div className="flex flex-wrap items-center gap-4 text-sm"><span className="text-gray-500">{email}</span><a href="/login?empresa=1" className="inline-flex items-center gap-1 text-teal-700"><ArrowLeft className="h-4 w-4"/>Mi empresa</a><button onClick={()=>void onSignOut()} className="inline-flex items-center gap-1"><LogOut className="h-4 w-4"/>Salir</button></div></div></header>
   <main className="mx-auto max-w-7xl space-y-6 px-4 py-7 sm:px-6">
    <p className="text-sm text-gray-600">Administra clientes, contratación y acceso al servicio. Las cortesías se registran por separado de los pagos reales.</p>
+   <section className="rounded-2xl border bg-white p-5 sm:p-6">
+    <div className="flex items-start gap-3"><MessageCircle className="mt-1 h-5 w-5 shrink-0 text-teal-700"/><div className="min-w-0 flex-1">
+     <h2 className="font-semibold">Registrar el remitente compartido de WhatsApp</h2>
+     <p className="mt-1 text-sm text-gray-600">Operación global protegida por el rol de administrador de plataforma. Ingresa el PIN de verificación en dos pasos de seis dígitos; no se guarda en CHKDor.</p>
+     <form className="mt-3 flex flex-wrap gap-2" onSubmit={event=>{event.preventDefault();void registerWhatsAppSender();}}>
+      <input aria-label="PIN de registro de WhatsApp" type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{6}" maxLength={6} required value={whatsappPin} onChange={event=>setWhatsappPin(event.target.value.replace(/\D/g,''))} placeholder="PIN de 6 dígitos" className="rounded-xl border border-gray-200 px-3 py-2"/>
+      <button type="submit" disabled={whatsappBusy||whatsappPin.length!==6} className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{whatsappBusy?'Registrando…':'Registrar en Meta'}</button>
+     </form>
+     {whatsappNotice&&<p role="status" className="mt-3 text-sm text-gray-700">{whatsappNotice}</p>}
+    </div></div>
+   </section>
    <SpeiBankSettings/>
    <SpeiRequestsAdmin revision={revision} onReviewed={()=>setRevision(value=>value+1)} onSelect={id=>{setSelected(id);setDetail(null);setRevision(value=>value+1);}}/>
    {overview&&<div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[[Building2,'Empresas',overview.summary.companies],[Users,'Colaboradores activos',overview.summary.employees],[CreditCard,'Empresas con pago vigente',overview.summary.paid],[ShieldCheck,'Suspendidas',overview.summary.suspended]].map(([Icon,label,value])=>{const MetricIcon=Icon as typeof Building2;return <div key={String(label)} className="rounded-2xl border bg-white p-5"><MetricIcon className="mb-3 h-5 w-5 text-teal-700"/><p className="text-3xl font-bold">{String(value)}</p><p className="mt-1 text-xs text-gray-500">{String(label)}</p></div>;})}</div>}

@@ -16,7 +16,7 @@ export function buildAttendanceTemplate(
     const language = action === "welcome"
       ? Deno.env.get("WHATSAPP_WELCOME_TEMPLATE_LANGUAGE") ?? Deno.env.get("WHATSAPP_TEMPLATE_LANGUAGE") ?? "es_MX"
       : Deno.env.get("WHATSAPP_TEMPLATE_LANGUAGE") ?? "es_MX";
-    const graphVersion = Deno.env.get("WHATSAPP_GRAPH_API_VERSION") ?? "v23.0";
+    const graphVersion = Deno.env.get("WHATSAPP_GRAPH_API_VERSION")?.trim() || "v27.0";
 
     if (!token || !phoneNumberId) {
       return json({ error: "WhatsApp aún no está conectado. Configura WHATSAPP_ACCESS_TOKEN y WHATSAPP_PHONE_NUMBER_ID en Supabase." }, 503);
@@ -91,16 +91,16 @@ export async function sendAttendanceMessage(
       .select("time_zone").eq("id", input.organizationId).maybeSingle();
     const timeZone = organization?.time_zone ?? "America/Mexico_City";
 
-    let employee: { id: string; name: string; phone: string; active: boolean } | null = null;
+    let employee: { id: string; name: string; phone: string; active: boolean; whatsapp_opt_in_at?: string | null } | null = null;
     let incident: { incident_type: string; incident_date: string; scheduled_at: string; status: string } | null = null;
     if (action === "welcome") {
-      const { data, error } = await ctx.supabase.from("employees")
-        .select("id, name, phone, active").eq("id", input.employeeId).eq("organization_id", input.organizationId).single();
+        const { data, error } = await ctx.supabase.from("employees")
+          .select("id, name, phone, active, whatsapp_opt_in_at, whatsapp_opt_in_source").eq("id", input.employeeId).eq("organization_id", input.organizationId).single();
       if (error || !data) return json({ error: "No se encontró el empleado en esta empresa." }, 404);
       employee = data;
     } else {
       const { data, error } = await ctx.supabase.from("attendance_incidents")
-        .select("incident_type, incident_date, scheduled_at, status, employee:employees(id,name,phone,active)")
+        .select("incident_type, incident_date, scheduled_at, status, employee:employees(id,name,phone,active,whatsapp_opt_in_at,whatsapp_opt_in_source)")
         .eq("id", input.incidentId).eq("organization_id", input.organizationId).single();
       if (error || !data) return json({ error: "No se encontró la incidencia en esta empresa." }, 404);
       const linkedEmployee = Array.isArray(data.employee) ? data.employee[0] : data.employee;
@@ -111,6 +111,11 @@ export async function sendAttendanceMessage(
     }
     if (!employee.active) return json({ error: "El empleado está inactivo." }, 400);
     if (!isValidMexicanPhone(employee.phone)) return json({ error: "El número de WhatsApp del empleado no es válido para México." }, 400);
+    if (!employee.whatsapp_opt_in_at) return json({ error: "No hay consentimiento de WhatsApp registrado para este empleado." }, 403);
+    const { data: optOut, error: optOutError } = await ctx.supabaseAdmin.from("whatsapp_phone_opt_outs")
+      .select("phone_key").eq("phone_key", normalizePhone(employee.phone)).maybeSingle();
+    if (optOutError) return json({ error: "No se pudo verificar si el empleado solicitó dejar de recibir mensajes." }, 503);
+    if (optOut) return json({ error: "Este teléfono solicitó dejar de recibir mensajes de WhatsApp." }, 403);
 
     const prepared = buildAttendanceTemplate(action, employee, timeZone, incident);
     if (prepared instanceof Response) return prepared;

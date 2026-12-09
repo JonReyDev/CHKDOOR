@@ -8,16 +8,17 @@ import vm from 'node:vm';
 import {parseAttendanceCommand} from '../supabase/functions/_shared/attendance-command.ts';
 import {webcrypto} from 'node:crypto';
 const secret='test-signature-secret';
-function setup({duplicate=false,insertError=null,sending=false,metaStatus=200,metaCode=131037,trackingError=false,missingMessageId=false,employeeError=null,employeeFound=true,active=true,lookupError=null}={}){
- const inserts=[];const statuses=[];const queried=[];const sends=[];const helpClaims=new Set();const tableInserts=[];const storedMessages=new Map();
+function setup({duplicate=false,insertError=null,sending=false,metaStatus=200,metaCode=131037,trackingError=false,missingMessageId=false,employeeError=null,employeeFound=true,active=true,lookupError=null,consented=true,optedOut=false}={}){
+ const inserts=[];const statuses=[];const queried=[];const sends=[];const helpClaims=new Set();const tableInserts=[];const storedMessages=new Map();const rpcCalls=[];
  const client={from(table){
   queried.push(table);
   const q={
-   select(){return q;},in(){return q;},eq(key,value){if(key==='provider_message_id')q.providerId=value;return q;},
+   select(){return q;},in(){return q;},not(){return q;},limit(){return q;},eq(key,value){if(key==='provider_message_id')q.providerId=value;return q;},
    insert(row){q.row=row;tableInserts.push({table,row});if(table==='clock_entries')inserts.push(row);if(table==='whatsapp_help_receipts')q.claim=row.provider_message_id;return q;},
    upsert(row){if(table==='whatsapp_outbound_messages')statuses.push(row);return table==='whatsapp_outbound_messages'?Promise.resolve({error:trackingError?{message:'storage unavailable'}:null}):q;},
    async maybeSingle(){
-    if(table==='employees')return {data:employeeFound&&!employeeError?{id:'employee',name:'Test',organization_id:'org',active}:null,error:employeeError};
+    if(table==='employees')return {data:employeeFound&&!employeeError?{id:'employee',name:'Test',phone:'525500000000',organization_id:'org',active,whatsapp_opt_in_at:consented?'2026-12-01T12:00:00Z':null}:null,error:employeeError};
+    if(table==='whatsapp_phone_opt_outs')return {data:optedOut?{phone_key:'525500000000'}:null,error:null};
     if(table==='organizations')return {data:{time_zone:'America/Mexico_City'},error:null};
     return {data:duplicate||storedMessages.has(q.providerId)?{id:'existing'}:null,error:lookupError};
    },
@@ -34,17 +35,17 @@ function setup({duplicate=false,insertError=null,sending=false,metaStatus=200,me
     return {data:{id:'event'},error:null};
    }
   };return q;
- }};
+ },async rpc(name,args){rpcCalls.push({name,args});return {data:{status:'recorded'},error:null};}};
  let source=readFileSync(new URL('../supabase/functions/whatsapp-webhook/index.ts',import.meta.url),'utf8').replace('import { withSupabase } from "npm:@supabase/server@1";','const withSupabase = (_config, handler) => handler;').replace('import { parseAttendanceCommand } from "../_shared/attendance-command.ts";','').replace('export default {','globalThis.webhook = {');
  source = source.replace(/^import .* from "\.\.\/\.\.\/\.\.\/src\/lib\/utils\.ts";\r?\n/m, "");
  source=source.replace('import { checkConfirmation, commandHelp } from "../_shared/whatsapp-responses.ts";','');
  source=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
- const context=vm.createContext({checkConfirmation,commandHelp,AbortSignal,isValidMexicanPhone, normalizePhoneNumber, parseAttendanceCommand,crypto:webcrypto,TextEncoder,TextDecoder,Uint8Array,Request,Response,URL,console:{error(){},info(){}},fetch:async(url,options)=>{sends.push({url,body:JSON.parse(options.body)});return Response.json(metaStatus===200?(missingMessageId?{}:{messages:[{id:'wamid.reply'}]}):{error:{code:metaCode,message:'Simulated provider rejection'}},{status:metaStatus});},Deno:{env:{get(name){return name==='META_APP_SECRET'?secret:sending?{WHATSAPP_ACCESS_TOKEN:'test-token',WHATSAPP_PHONE_NUMBER_ID:'test-phone'}[name]:undefined;}}}});
+ const context=vm.createContext({checkConfirmation,commandHelp,AbortSignal,isValidMexicanPhone, normalizePhoneNumber, parseAttendanceCommand,crypto:webcrypto,TextEncoder,TextDecoder,Uint8Array,Request,Response,URL,console:{error(){},info(){},warn(){}},fetch:async(url,options)=>{sends.push({url,body:JSON.parse(options.body)});return Response.json(metaStatus===200?(missingMessageId?{}:{messages:[{id:'wamid.reply'}]}):{error:{code:metaCode,message:'Simulated provider rejection'}},{status:metaStatus});},Deno:{env:{get(name){return name==='META_APP_SECRET'?secret:{WHATSAPP_ACCESS_TOKEN:sending?'test-token':undefined,WHATSAPP_PHONE_NUMBER_ID:'test-phone'}[name];}}}});
  vm.runInContext(source,context);
- return {handler:(request)=>context.webhook.fetch(request,{supabaseAdmin:client}),inserts,statuses,queried,sends,tableInserts,storedMessages};
+ return {handler:(request)=>context.webhook.fetch(request,{supabaseAdmin:client}),inserts,statuses,queried,sends,tableInserts,storedMessages,rpcCalls};
 }
-async function request(command='PAUSA LIBRE',id='wamid.test',statuses=[]){
- const body=JSON.stringify({entry:[{changes:[{value:{messages:command===null?[]:[{id,from:'525500000000',timestamp:'1792843200',text:{body:command}}],statuses}}]}]});
+async function request(command='PAUSA LIBRE',id='wamid.test',statuses=[],phoneNumberId='test-phone'){
+ const body=JSON.stringify({entry:[{changes:[{value:{metadata:{phone_number_id:phoneNumberId},messages:command===null?[]:[{id,from:'525500000000',timestamp:'1792843200',text:{body:command}}],statuses}}]}]});
  return signedBody(body);
 }
 async function signedBody(body){
@@ -53,6 +54,7 @@ async function signedBody(body){
  return new Request('https://example.test/webhook',{method:'POST',body,headers:{'x-hub-signature-256':`sha256=${signature}`}});
 }
 test('invalid signature never reaches employee data',async()=>{const app=setup();const r=await app.handler(new Request('https://example.test/webhook',{method:'POST',body:'{}'}));assert.equal(r.status,401);assert.equal(app.queried.length,0);});
+test('signed webhook events for another sender never reach attendance or delivery tables',async()=>{const app=setup();const r=await app.handler(await request('ENTRADA','wamid.foreign',[{id:'wamid.foreign-status',status:'read'}],'different-phone'));assert.equal(r.status,200);assert.deepEqual(app.queried,[]);assert.equal(app.inserts.length,0);assert.equal(app.statuses.length,0);});
 test('signed unpaid pause stores exact provider identity and explicit treatment',async()=>{const app=setup();const r=await app.handler(await request());assert.equal(r.status,200);assert.equal(app.inserts[0].type,'break_start');assert.equal(app.inserts[0].break_paid,false);assert.equal(app.inserts[0].provider_message_id,'wamid.test');});
 test('default pause counts as work and resume is a distinct event',async()=>{const app=setup();await app.handler(await request('PAUSA'));assert.equal(app.inserts[0].break_paid,true);await app.handler(await request('REANUDAR','wamid.resume'));assert.equal(app.inserts[1].type,'break_end');});
 test('provider retries are idempotent',async()=>{const app=setup({duplicate:true});const r=await app.handler(await request('ENTRADA'));assert.equal(r.status,200);assert.equal(app.inserts.length,0);});
@@ -69,6 +71,7 @@ for (const [command,label,type] of [['ENTRADA','entrada','in'],['SALIDA','salida
   assert.equal(result.messages[0].status,'recorded');
   assert.equal(app.sends.length,1);
   assert.equal(app.sends[0].body.to,'525500000000');
+  assert.match(app.sends[0].url,/graph\.facebook\.com\/v27\.0\//);
   assert.equal(app.sends[0].body.type,'text');
   assert.match(app.sends[0].body.text.body,new RegExp(`Test, tu ${label} quedó registrada`));
   assert.match(app.sends[0].body.text.body,/24.*oct.*2026/);
@@ -82,6 +85,37 @@ test('a rejected confirmation preserves the clock entry and exposes its failure'
  assert.equal(app.inserts.length,1);
  assert.equal(result.messages[0].status,'recorded_confirmation_failed');
  assert.equal(result.messages[0].confirmation.code,131037);
+});
+test('attendance is saved but no reply is sent without recorded consent',async()=>{
+ const app=setup({sending:true,consented:false});
+ const response=await app.handler(await request('ENTRADA'));
+ const result=await response.json();
+ assert.equal(app.inserts.length,1);
+ assert.equal(app.sends.length,0);
+ assert.equal(result.messages[0].status,'recorded_without_whatsapp_reply');
+ assert.equal(result.messages[0].confirmation.kind,'consent_required');
+});
+test('a global opt-out still permits attendance but suppresses its confirmation',async()=>{
+ const app=setup({sending:true,optedOut:true});
+ const response=await app.handler(await request('ENTRADA'));
+ const result=await response.json();
+ assert.equal(response.status,200);
+ assert.equal(app.inserts.length,1);
+ assert.equal(app.sends.length,0);
+ assert.equal(result.messages[0].status,'recorded_without_whatsapp_reply');
+ assert.equal(result.messages[0].confirmation.kind,'opted_out');
+});
+test('BAJA records a global phone opt-out and sends one confirmation',async()=>{
+ const app=setup({sending:true});
+ const response=await app.handler(await request('BAJA','wamid.opt-out'));
+ const result=await response.json();
+ assert.equal(response.status,200);
+ assert.equal(result.messages[0].status,'opted_out');
+ assert.equal(app.rpcCalls[0].name,'record_whatsapp_phone_opt_out');
+ assert.equal(app.rpcCalls[0].args.sender_phone,'525500000000');
+ assert.equal(app.sends.length,1);
+ assert.match(app.sends[0].body.text.body,/Registramos tu baja/);
+ assert.equal(app.inserts.length,0);
 });
 test('a retried provider event never sends a second confirmation',async()=>{
  const app=setup({sending:true,duplicate:true});
@@ -230,7 +264,7 @@ test('a tampered payload with an otherwise valid signature is rejected before da
 for(const [type,field] of [['button',{button:{text:'SALIDA'}}],['interactive',{interactive:{list_reply:{title:'SALIDA'}}}]]){
  test(`${type} commands store the same movement as text commands`,async()=>{
   const app=setup({sending:true});
-  const body=JSON.stringify({entry:[{changes:[{value:{messages:[{id:'wamid.'+type,from:'525500000000',timestamp:'1792843200',type,...field}]}}]}]});
+  const body=JSON.stringify({entry:[{changes:[{value:{metadata:{phone_number_id:'test-phone'},messages:[{id:'wamid.'+type,from:'525500000000',timestamp:'1792843200',type,...field}]}}]}]});
   assert.equal((await app.handler(await signedBody(body))).status,200);
   assert.equal(app.storedMessages.size,1);
   assert.equal([...app.storedMessages.values()][0].type,'out');

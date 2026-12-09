@@ -23,7 +23,6 @@ import OrganizationSetupView, { type Organization } from "@/views/OrganizationSe
 import { hasSupabaseClientConfig, supabase } from "@/lib/supabase";
 
 type Tab = "dashboard" | "attendance" | "employees" | "schedules" | "incidents" | "overtime" | "reports" | "audit" | "company";
-type EmployeeFlow = "alta" | "baja" | null;
 
 const navItems: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "dashboard", label: "Asistencias", icon: Clock },
@@ -40,7 +39,6 @@ const navItems: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
 function App() {
   const [active, setActive] = useState<Tab>("dashboard");
   const [activeSection, setActiveSection] = useState("Asistencias");
-  const [employeeFlow] = useState<EmployeeFlow>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sessionUser, setSessionUser] = useState<{ id: string; email?: string; companyName?: string; fullName?: string; requestedPlan?: string } | null>(null);
   const [showLogin, setShowLogin] = useState(() => ["/login", "/mi-jornada", "/plataforma"].includes(window.location.pathname));
@@ -145,7 +143,7 @@ function App() {
     switch (active) {
       case "dashboard": return <DashboardView onViewOvertime={() => { setOrganizationId(organizationId); localStorage.setItem("chkdoor-selected-organization-v1", organizationId); setActive("overtime"); setActiveSection("Horas extras"); }} userId={sessionUser.id} onViewRecords={() => { setActive("attendance"); setActiveSection("Registros"); }} key={organizationId} organizationId={organizationId} timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />;
       case "attendance": return null;
-      case "employees": return <EmployeesView key={organizationId} organizationId={organizationId} employeeFlow={employeeFlow} />;
+      case "employees": return <EmployeesView key={organizationId} organizationId={organizationId} />;
       case "schedules": return <SchedulesView timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} key={organizationId} organizationId={organizationId} />;
       case "incidents": return premium(<IncidentsView key={organizationId} organizationId={organizationId} timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />);
       case "overtime": return premium(<ReportsView timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} key={organizationId} organizationId={organizationId} overtimeOnly />);

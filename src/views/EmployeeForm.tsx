@@ -209,6 +209,8 @@ export default function EmployeeForm({
   const [active, setActive] = useState(deactivate ? false : employee?.active ?? true);
   const [role, setRole] = useState(employee?.role ?? "Equipo");
   const [pin, setPin] = useState(employee?.pin ?? "0000");
+  const [whatsappOptIn, setWhatsappOptIn] = useState(Boolean(employee?.whatsapp_opt_in_at));
+  const [whatsappConsentSource, setWhatsappConsentSource] = useState(employee?.whatsapp_opt_in_source ?? "");
   const [loadingProfile, setLoadingProfile] = useState(Boolean(employee && !deactivate));
   const [profileLoadError, setProfileLoadError] = useState("");
   const [savedEmployeeId, setSavedEmployeeId] = useState<string | null>(null);
@@ -256,6 +258,16 @@ export default function EmployeeForm({
       ...current,
       [list]: current[list].map((item, itemIndex) => itemIndex === index ? { ...item, [key]: value } : item),
     }));
+  }
+
+  function updatePhonePart(field: "lada" | "telefono", value: string) {
+    const nextLada = field === "lada" ? value : details.personal.lada;
+    const nextPhone = field === "telefono" ? value : details.personal.telefono;
+    if (employee && normalizePhoneNumber(`${nextLada}${nextPhone}`) !== normalizePhoneNumber(employee.phone)) {
+      setWhatsappOptIn(false);
+      setWhatsappConsentSource("");
+    }
+    updateSection("personal", field, value);
   }
 
   function validate() {
@@ -316,6 +328,20 @@ export default function EmployeeForm({
       const employeeId = result.data.id;
       if (!existingId) setSavedEmployeeId(employeeId);
 
+      const phoneChanged = Boolean(employee && normalizePhoneNumber(employee.phone) !== cleanPhone);
+      const previousConsent = Boolean(employee?.whatsapp_opt_in_at) && !phoneChanged;
+      const consentChanged = !employee || phoneChanged || previousConsent !== whatsappOptIn ||
+        (whatsappOptIn && employee?.whatsapp_opt_in_source !== whatsappConsentSource.trim());
+      if (consentChanged) {
+        const { error: consentError } = await supabase.rpc("set_whatsapp_employee_consent", {
+          target_employee: employeeId,
+          target_organization: organizationId,
+          has_consent: whatsappOptIn,
+          consent_source: whatsappOptIn ? whatsappConsentSource.trim() : null,
+        });
+        if (consentError) throw new Error(`El empleado se guardó, pero no se pudo guardar su consentimiento de WhatsApp. ${consentError.message}`);
+      }
+
       const profilePayload = {
         employee_id: employeeId,
         organization_id: organizationId,
@@ -326,7 +352,7 @@ export default function EmployeeForm({
       const { error: profileError } = await supabase.from("employee_profiles").upsert(profilePayload, { onConflict: "employee_id" });
       if (profileError) throw new Error(`El empleado se guardó, pero no se pudo guardar su expediente completo. ${profileError.message}`);
 
-      if (!employee && welcomePending && active) {
+      if (!employee && welcomePending && active && whatsappOptIn) {
         const { data: welcomeData, error: welcomeError } = await supabase.functions.invoke("whatsapp-send-welcome", {
           body: { employeeId, organizationId },
         });
@@ -361,11 +387,22 @@ export default function EmployeeForm({
         <div className="sm:col-span-2">
           <span className="mb-1.5 block text-sm font-medium text-gray-700">Teléfono</span>
           <div className="flex gap-2">
-            <select aria-label="Código de país" value={personal.lada} onChange={(event) => set("lada", event.target.value)} className="w-40 shrink-0 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20">
+            <select aria-label="Código de país" value={personal.lada} onChange={(event) => updatePhonePart("lada", event.target.value)} className="w-40 shrink-0 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20">
               {COUNTRY_CODES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
             </select>
-            <input type="tel" inputMode="numeric" value={phone} onChange={(event) => set("telefono", event.target.value.replace(/\D/g, ""))} placeholder="Ingrese número de teléfono" className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20" />
+            <input type="tel" inputMode="numeric" value={phone} onChange={(event) => updatePhonePart("telefono", event.target.value.replace(/\D/g, ""))} placeholder="Ingrese número de teléfono" className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20" />
           </div>
+        </div>
+        <div className="sm:col-span-2 rounded-xl border border-gray-200 bg-gray-50 p-4">
+          <label className="flex items-start gap-3 text-sm text-gray-800">
+            <input type="checkbox" checked={whatsappOptIn} onChange={(event) => setWhatsappOptIn(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-gray-300 text-teal-600 focus:ring-teal-500" />
+            <span><strong>Consentimiento de WhatsApp registrado</strong><span className="mt-1 block text-xs text-gray-600">Marca solo si el trabajador ya aceptó explícitamente recibir mensajes por WhatsApp del negocio identificado en el perfil de este número, sobre asistencia, incidencias y avisos operativos. La empresa debe conservar la evidencia del permiso. El trabajador puede enviar BAJA en cualquier momento.</span></span>
+          </label>
+          {whatsappOptIn && <label className="mt-3 block text-sm font-medium text-gray-700">
+            <span className="mb-1.5 block">Origen o referencia de la evidencia</span>
+            <input required maxLength={200} value={whatsappConsentSource} onChange={(event) => setWhatsappConsentSource(event.target.value)} placeholder="Ej. formato firmado, fecha y folio del expediente" className="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20" />
+          </label>}
+          {employee?.whatsapp_opt_in_at && <p className="mt-2 text-xs text-gray-500">Consentimiento registrado el {new Date(employee.whatsapp_opt_in_at).toLocaleString("es-MX")}.</p>}
         </div>
         <Field label="Perfil de LinkedIn" type="url" placeholder="https://linkedin.com/in/usuario" value={personal.linkedin} onChange={(value) => set("linkedin", value)} />
         <SelectField label="Estado civil" value={personal.estadoCivil} onChange={(value) => set("estadoCivil", value)} placeholder="Selecciona una opción" options={["Soltero/a", "Casado/a", "Unión libre", "Divorciado/a", "Viudo/a"]} />

@@ -15,6 +15,7 @@ interface MetaWebhookMessage {
 }
 
 interface MetaWebhookValue {
+  metadata?: { phone_number_id?: unknown };
   messages?: unknown;
   statuses?: unknown;
 }
@@ -46,7 +47,7 @@ async function sendTextReply(to: string, body: string) {
     return { sent: false, error: "WhatsApp sending credentials are not configured.", kind: "configuration" };
   }
 
-  const graphVersion = Deno.env.get("WHATSAPP_GRAPH_API_VERSION")?.trim() || "v25.0";
+  const graphVersion = Deno.env.get("WHATSAPP_GRAPH_API_VERSION")?.trim() || "v27.0";
 
   try {
     const response = await fetch(`https://graph.facebook.com/${graphVersion}/${encodeURIComponent(phoneNumberId)}/messages`, {
@@ -128,12 +129,19 @@ export default {
       return json({ error: "Invalid JSON." }, 400);
     }
 
+    const expectedPhoneNumberId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID")?.trim();
+    if (!expectedPhoneNumberId) return json({ error: "WhatsApp sender configuration is missing." }, 503);
+
     const messages: MetaWebhookMessage[] = [];
     let statusEvents = 0;
     let persistenceFailed = false;
     for (const entry of payload.entry ?? []) {
       for (const change of entry.changes ?? []) {
         const value = change.value;
+        if (value?.metadata?.phone_number_id !== expectedPhoneNumberId) {
+          console.warn("whatsapp_webhook_unexpected_phone_number_id");
+          continue;
+        }
         if (Array.isArray(value?.messages)) messages.push(...value.messages as MetaWebhookMessage[]);
         if (Array.isArray(value?.statuses)) {
           statusEvents += value.statuses.length;
@@ -165,7 +173,25 @@ export default {
       }
     }
 
-    async function reply(to: string, employee: { id: string; organization_id: string }, action: string, body: string, providerMessageId: string) {
+    async function reply(
+      to: string,
+      employee: { id: string; phone: string; organization_id: string; whatsapp_opt_in_at?: string | null },
+      action: string,
+      body: string,
+      providerMessageId: string,
+    ) {
+      if (!employee.whatsapp_opt_in_at) {
+        return { sent: false, kind: "consent_required", error: "No hay consentimiento de WhatsApp registrado." };
+      }
+      const { data: optOut, error: optOutError } = await ctx.supabaseAdmin.from("whatsapp_phone_opt_outs")
+        .select("phone_key").eq("phone_key", normalizePhone(employee.phone)).maybeSingle();
+      if (optOutError) {
+        console.error("whatsapp_consent_status_check_failed", JSON.stringify({ action }));
+        return { sent: false, kind: "consent_check_failed", error: "No se pudo verificar el consentimiento." };
+      }
+      if (optOut) {
+        return { sent: false, kind: "opted_out", error: "El teléfono solicitó dejar de recibir mensajes." };
+      }
       const result = await sendTextReply(to, body);
       if (!result.sent) {
         try {
@@ -208,23 +234,62 @@ export default {
       const { data: handled, error: handledError } = await ctx.supabaseAdmin.from("whatsapp_help_receipts").select("provider_message_id").eq("provider_message_id", message.id).maybeSingle();
       if (handledError) { results.push({ phone, status: "error", reason: "receipt_lookup_failed" }); continue; }
       if (handled) { results.push({ phone, status: "duplicate", reason: "message_already_handled" }); continue; }
+      if (/^(?:BAJA|STOP|UNSUBSCRIBE|CANCELAR MENSAJES|DETENER|SALIR)(?:\s+#[a-f0-9]{8})?[.!¡?¿]*$/i.test(text)) {
+        const { data: optOutResult, error: optOutRecordError } = await ctx.supabaseAdmin.rpc("record_whatsapp_phone_opt_out", {
+          sender_phone: phone,
+          provider_event: message.id,
+          event_at: new Date(messageSeconds * 1000).toISOString(),
+        });
+        if (optOutRecordError) {
+          results.push({ phone, status: "error", reason: "opt_out_record_failed" });
+          continue;
+        }
+        if (optOutResult?.status === "duplicate") {
+          results.push({ phone, status: "duplicate", reason: "opt_out_already_recorded" });
+          continue;
+        }
+        const confirmation = await sendTextReply(phone, "Registramos tu baja. No recibirás más mensajes de este negocio por WhatsApp. Puedes seguir enviando tus movimientos de asistencia; para ayuda humana, contacta al administrador de tu empresa.");
+        if (confirmation.sent && confirmation.messageId) {
+          const { error } = await ctx.supabaseAdmin.from("whatsapp_outbound_messages").upsert({
+            message_id: confirmation.messageId,
+            recipient: phone,
+            action: "opt_out_confirmation",
+            accepted_at: new Date().toISOString(),
+          }, { onConflict: "message_id" });
+          if (error) console.error("whatsapp_opt_out_confirmation_tracking_failed");
+        }
+        results.push({ phone, status: "opted_out", confirmation });
+        continue;
+      }
       const companyMatch = text.match(/^(.*?)\s+#([a-f0-9]{8})[.!¡?¿]*$/i);
       const companyCode = companyMatch?.[2].toUpperCase() ?? null;
       const commandText = companyMatch ? companyMatch[1].trim() : text;
-      let employee: { id: string; name: string; phone: string; organization_id: string; active: boolean } | null = null;
+      let employee: { id: string; name: string; phone: string; organization_id: string; active: boolean; whatsapp_opt_in_at?: string | null; whatsapp_opt_in_source?: string | null } | null = null;
       let employeeError: { code?: string; message?: string } | null = null;
       if (!companyCode) {
         const lookup = await ctx.supabaseAdmin.from("employees")
-          .select("id,name,phone,organization_id,active").eq("phone_key", phone).maybeSingle();
+          .select("id,name,phone,organization_id,active,whatsapp_opt_in_at,whatsapp_opt_in_source").eq("phone_key", phone).maybeSingle();
         employee = lookup.data; employeeError = lookup.error;
       }
       if (companyCode || employeeError?.code === "PGRST116") {
         const { data: resolved, error: resolveError } = await ctx.supabaseAdmin.rpc("resolve_whatsapp_employee", { phone_input: phone, company_code: companyCode });
         employeeError = resolveError;
         if (!resolveError && resolved?.status === "choose_company") {
+          const { data: employeeWithoutConsent, error: consentError } = await ctx.supabaseAdmin.from("employees")
+            .select("id").eq("phone_key", phone).eq("active", true).is("whatsapp_opt_in_at", null).limit(1).maybeSingle();
+          const { data: optOut, error: optOutError } = await ctx.supabaseAdmin.from("whatsapp_phone_opt_outs")
+            .select("phone_key").eq("phone_key", phone).maybeSingle();
+          if (consentError || optOutError) {
+            results.push({ phone, status: "error", reason: "consent_check_failed" });
+            continue;
+          }
           const { error: claimError } = await ctx.supabaseAdmin.from("whatsapp_help_receipts").insert({ provider_message_id: message.id, organization_id: null, employee_id: null }).select("provider_message_id").single();
           if (claimError?.code === "23505") { results.push({ phone, status: "duplicate", reason: "company_prompt_already_attempted" }); continue; }
           if (claimError) { results.push({ phone, status: "error", reason: "company_prompt_claim_failed" }); continue; }
+          if (employeeWithoutConsent || optOut) {
+            results.push({ phone, status: "ignored", reason: optOut ? "employee_opted_out" : "consent_required" });
+            continue;
+          }
           const choices = resolved.choices as Array<{ name: string; code: string }>;
           const list = choices.map(choice => `${choice.name}: #${choice.code}`).join("\n");
           const instructions = `Tu teléfono está registrado en varias empresas o el código no corresponde a una relación activa. Indica la empresa en cada movimiento o solicitud, por ejemplo ENTRADA #${choices[0]?.code ?? "CODIGO"}. También puedes usar SALIDA, PAUSA, PAUSA LIBRE, REANUDAR o VACACIONES con el mismo código.\n${list}${resolved.total > choices.length ? "\nConsulta otros códigos con el administrador de tu empresa." : ""}`;
@@ -276,7 +341,8 @@ export default {
           const body = messages[requestResult.status];
           if (!body) { results.push({ phone, status: "error", reason: "unexpected_vacation_result" }); continue; }
           const confirmation = await reply(message.from, employee, "vacation_request", body, message.id);
-          results.push({ phone, employee: employee.name, status: confirmation.sent ? "vacation_request_received" : "vacation_confirmation_failed", reason: requestResult.status, confirmation });
+          const replySuppressed = ["consent_required", "opted_out"].includes(confirmation.kind ?? "");
+          results.push({ phone, employee: employee.name, status: confirmation.sent ? "vacation_request_received" : replySuppressed ? "vacation_request_received_without_reply" : "vacation_confirmation_failed", reason: replySuppressed ? confirmation.kind : requestResult.status, confirmation });
           continue;
         }
       }
@@ -326,10 +392,12 @@ export default {
           .eq("id", employee.organization_id).maybeSingle();
         const confirmation = await reply(message.from, employee, type,
           `${checkConfirmation(employee.name, type, timestamp, organization?.time_zone ?? "America/Mexico_City")}${organization?.name ? `\nEmpresa: ${organization.name}` : ""}`, message.id);
+        const replySuppressed = ["consent_required", "opted_out"].includes(confirmation.kind ?? "");
         results.push({
           phone,
           employee: employee.name,
-          status: confirmation.sent ? "recorded" : "recorded_confirmation_failed",
+          status: confirmation.sent ? "recorded" : replySuppressed ? "recorded_without_whatsapp_reply" : "recorded_confirmation_failed",
+          reason: replySuppressed ? confirmation.kind : undefined,
           type,
           entry_id: entry.id,
           confirmation,

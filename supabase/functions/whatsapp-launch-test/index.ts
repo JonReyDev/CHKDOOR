@@ -7,6 +7,15 @@ export default {
     let input;
     try { input = await request.json(); } catch { return Response.json({ error: 'JSON inválido.' }, { status: 400 }); }
     if (typeof input.recipient !== 'string' || !isValidMexicanPhone(input.recipient)) return Response.json({ error: 'Indica un receptor de prueba válido.' }, { status: 400 });
+    const recipientKey = normalizePhoneNumber(input.recipient);
+    const { data: optOut, error: optOutError } = await ctx.supabaseAdmin.from('whatsapp_phone_opt_outs')
+      .select('phone_key').eq('phone_key', recipientKey).maybeSingle();
+    if (optOutError) return Response.json({ error: 'No se pudo verificar si el número solicitó dejar de recibir mensajes.' }, { status: 503 });
+    if (optOut) return Response.json({ error: 'Este número solicitó dejar de recibir mensajes de WhatsApp.' }, { status: 403 });
+    const { data: consentedEmployee, error: consentError } = await ctx.supabaseAdmin.from('employees')
+      .select('id').eq('phone_key', recipientKey).eq('active', true).not('whatsapp_opt_in_at', 'is', null).limit(1).maybeSingle();
+    if (consentError) return Response.json({ error: 'No se pudo verificar el consentimiento del número de prueba.' }, { status: 503 });
+    if (!consentedEmployee) return Response.json({ error: 'Registra primero el consentimiento del número de prueba en el expediente de un empleado activo.' }, { status: 403 });
     const prepared = buildAttendanceTemplate('welcome', { name: 'Prueba CHKDOOR', phone: input.recipient }, 'America/Mexico_City');
     if (prepared instanceof Response) return prepared;
     const { token, phoneNumberId, graphVersion, recipient, template } = prepared;

@@ -2,7 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {currentPresence} from '../src/lib/dashboard-presence.ts';
 import {allRows} from '../src/lib/query.ts';
+import {isValidMexicanPhone, normalizePhoneNumber} from '../src/lib/utils.ts';
 const journey=(employeeId,checkIn,checkOut='')=>({employeeId,checkIn,checkOut});
+test('US country code is not rewritten into a Mexican employee phone key',()=>{
+ assert.equal(normalizePhoneNumber('+1 415 234 5678'),'14152345678');
+ assert.equal(isValidMexicanPhone('+1 415 234 5678'),false);
+ assert.equal(normalizePhoneNumber('5215512345678'),'525512345678');
+});
 test('night shift remains present after local midnight, but not after checkout',()=>{
  const open=journey('night','2026-11-14T04:00:00Z');const now=new Date('2026-11-14T07:00:00Z');
  assert.equal(currentPresence([open],now).length,1);

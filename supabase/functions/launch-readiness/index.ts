@@ -10,7 +10,7 @@ export default {
     let challengeVerified = false;
     try {
       if (whatsapp.WHATSAPP_ACCESS_TOKEN && whatsapp.WHATSAPP_PHONE_NUMBER_ID) {
-        const version = Deno.env.get('WHATSAPP_GRAPH_API_VERSION') ?? 'v23.0';
+        const version = Deno.env.get('WHATSAPP_GRAPH_API_VERSION')?.trim() || 'v27.0';
         const response = await fetch(`https://graph.facebook.com/${version}/${encodeURIComponent(Deno.env.get('WHATSAPP_PHONE_NUMBER_ID')!.trim())}?fields=id,display_phone_number,verified_name`, {
           headers: { Authorization: `Bearer ${Deno.env.get('WHATSAPP_ACCESS_TOKEN')!.trim()}` }, signal: AbortSignal.timeout(10000),
         });

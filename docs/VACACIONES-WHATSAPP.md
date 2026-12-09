@@ -2,6 +2,8 @@
 
 El trabajador envía **VACACIONES** desde su teléfono registrado y activo. El receptor le pide primero la fecha de inicio y después la fecha de término, ambas en `DD/MM/AAAA`. También puede enviar directamente `VACACIONES 16/11/2026 AL 20/11/2026`, sustituyendo las fechas por las que solicita; se admite igualmente `AAAA-MM-DD`. Se validan las fechas reales, el orden y un máximo de 366 días naturales por solicitud, incluyendo inicio y término. No se calculan saldos ni se aprueba automáticamente ningún derecho o periodo.
 
+Las confirmaciones y demás respuestas por WhatsApp solo se envían cuando existe consentimiento explícito registrado por un administrador, junto con la referencia de la evidencia obtenida por otro medio. **BAJA** retira el consentimiento para el número en todas las empresas. **CANCELAR** solo termina la captura de vacaciones en curso y no sustituye la baja de WhatsApp ni retira una solicitud ya enviada. No se calculan saldos ni se aprueba automáticamente ningún derecho o periodo.
+
 Si el teléfono está activo en varias empresas, el trabajador debe indicar el código en **cada mensaje**, por ejemplo `VACACIONES #A1B2C3D4`, `16/11/2026 #A1B2C3D4` y `20/11/2026 #A1B2C3D4`. El código real aparece en Empleados; el del ejemplo es ilustrativo. Una empresa no puede apropiarse de la conversación de otra porque la captura está vinculada al perfil, empresa y teléfono verificados.
 
 La captura caduca después de 30 minutos sin avanzar. `CANCELAR`, con el código cuando corresponda, termina solamente la captura: no retira solicitudes ya enviadas ni cambia decisiones del administrador. Se puede reiniciar con VACACIONES. Los mensajes de checada siguen funcionando durante una captura.

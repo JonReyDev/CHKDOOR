@@ -33,7 +33,7 @@ try {
   const migrations = readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql')).sort();
   for (const file of migrations) psql(['-f', join('supabase/migrations', file)]);
   console.log(`${migrations.length} migrations replayed from scratch.`);
-  for (const file of ['journey-integrity.sql', 'company-lifecycle.sql', 'attendance-processing.sql', 'billing.sql', 'platform-admin.sql', 'company-phone.sql', 'vacation-requests.sql', 'manual-spei.sql', 'whatsapp-delivery-order.sql', 'attendance-scheduler.sql']) {
+  for (const file of ['journey-integrity.sql', 'company-lifecycle.sql', 'attendance-processing.sql', 'billing.sql', 'platform-admin.sql', 'company-phone.sql', 'vacation-requests.sql', 'manual-spei.sql', 'whatsapp-delivery-order.sql', 'whatsapp-consent.sql', 'attendance-scheduler.sql']) {
     psql(['-c', 'BEGIN', '-f', join('tests', file), '-c', 'ROLLBACK']);
     console.log(`${file}: passed (rolled back).`);
   }

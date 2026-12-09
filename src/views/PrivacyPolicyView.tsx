@@ -22,7 +22,7 @@ export default function PrivacyPolicyView() {
           </section>
           <section>
             <h2 className="text-lg font-semibold text-gray-900">WhatsApp y proveedores</h2>
-            <p>Cuando la empresa activa WhatsApp, el número y el contenido del mensaje se procesan para identificar al trabajador y registrar su marcaje. Meta Platforms procesa los mensajes conforme a sus propias condiciones y políticas. La aplicación también usa Supabase para autenticación, almacenamiento y operación de la base de datos.</p>
+            <p>Cuando la empresa activa WhatsApp, el número y el contenido del mensaje se procesan para identificar al trabajador y registrar su marcaje. Antes de enviar mensajes, la empresa debe obtener y conservar el consentimiento explícito del trabajador para comunicaciones operativas del negocio identificado en el perfil de este número de WhatsApp. El trabajador puede enviar BAJA para detener futuros mensajes; conservamos el registro mínimo necesario para respetar esa solicitud, que se aplica a su número aunque esté registrado en más de una empresa. Meta Platforms procesa los mensajes conforme a sus propias condiciones y políticas. La aplicación también usa Supabase para autenticación, almacenamiento y operación de la base de datos.</p>
           </section>
           <section>
             <h2 className="text-lg font-semibold text-gray-900">Conservación, seguridad y derechos</h2>

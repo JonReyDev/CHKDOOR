@@ -19,31 +19,17 @@ export default {
     }
 
     const action = input.action === "register" ? "register" : input.action === "diagnose" ? "diagnose" : input.action === "incident" ? "incident" : "welcome";
-    if (typeof input.organizationId !== "string" || (action === "welcome" ? typeof input.employeeId !== "string" : action === "incident" && typeof input.incidentId !== "string")) {
-      return json({ error: "Faltan los datos de la empresa o del registro." }, 400);
-    }
-
     if (!ctx.userClaims) return json({ error: "Inicia sesión de nuevo." }, 401);
 
-    const { data: membership, error: membershipError } = await ctx.supabase
-      .from("organization_members")
-      .select("role")
-      .eq("organization_id", input.organizationId)
-      .eq("user_id", ctx.userClaims.id)
-      .maybeSingle();
-
-    if (membershipError) return json({ error: "No se pudo validar el acceso a la empresa." }, 500);
-    if (!membership || !["owner", "admin"].includes(membership.role)) {
-      return json({ error: "Solo un administrador puede enviar esta bienvenida." }, 403);
-    }
-
     if (action === "register") {
-      if (membership.role !== "owner") return json({ error: "Solo el propietario puede registrar el número." }, 403);
+      const { data: isPlatformAdmin, error: authorizationError } = await ctx.supabase.rpc("is_platform_admin");
+      if (authorizationError) return json({ error: "No se pudo validar el acceso de administrador de plataforma." }, 500);
+      if (isPlatformAdmin !== true) return json({ error: "Solo el administrador de la plataforma puede registrar el número compartido." }, 403);
       if (typeof input.pin !== "string" || !/^\d{6}$/.test(input.pin)) return json({ error: "Introduce un PIN de seis dígitos." }, 400);
       const token = Deno.env.get("WHATSAPP_ACCESS_TOKEN")?.trim();
       const phoneId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID")?.trim();
       if (!token || !phoneId) return json({ error: "Falta configurar la conexión de WhatsApp." }, 503);
-      const version = Deno.env.get("WHATSAPP_GRAPH_API_VERSION") ?? "v23.0";
+      const version = Deno.env.get("WHATSAPP_GRAPH_API_VERSION")?.trim() || "v27.0";
       try {
         const response = await fetch(`https://graph.facebook.com/${version}/${encodeURIComponent(phoneId)}/register`, {
           method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -60,12 +46,28 @@ export default {
       }
     }
 
+    if (typeof input.organizationId !== "string" || (action === "welcome" ? typeof input.employeeId !== "string" : action === "incident" && typeof input.incidentId !== "string")) {
+      return json({ error: "Faltan los datos de la empresa o del registro." }, 400);
+    }
+
+    const { data: membership, error: membershipError } = await ctx.supabase
+      .from("organization_members")
+      .select("role")
+      .eq("organization_id", input.organizationId)
+      .eq("user_id", ctx.userClaims.id)
+      .maybeSingle();
+
+    if (membershipError) return json({ error: "No se pudo validar el acceso a la empresa." }, 500);
+    if (!membership || !["owner", "admin"].includes(membership.role)) {
+      return json({ error: "Solo un administrador puede enviar esta bienvenida." }, 403);
+    }
+
     if (action === "diagnose") {
       const token = Deno.env.get("WHATSAPP_ACCESS_TOKEN")?.trim();
       const phoneId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID")?.trim();
       if (!token || !phoneId) return json({ connected: false, message: "Falta WHATSAPP_ACCESS_TOKEN o WHATSAPP_PHONE_NUMBER_ID en Supabase." });
       if (/^[a-f0-9]{32}$/i.test(token)) return json({ connected: false, message: "WHATSAPP_ACCESS_TOKEN parece contener una clave de aplicación. Debe contener el token de acceso de Meta." });
-      const version = Deno.env.get("WHATSAPP_GRAPH_API_VERSION") ?? "v23.0";
+      const version = Deno.env.get("WHATSAPP_GRAPH_API_VERSION")?.trim() || "v27.0";
       try {
         const response = await fetch(`https://graph.facebook.com/${version}/${encodeURIComponent(phoneId)}?fields=id,display_phone_number,verified_name`, {
           headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000),

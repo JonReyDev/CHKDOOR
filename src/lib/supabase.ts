@@ -41,6 +41,8 @@ export interface Employee {
   role: string;
   created_at: string;
   updated_at: string;
+  whatsapp_opt_in_at?: string | null;
+  whatsapp_opt_in_source?: string | null;
 }
 
 export interface ClockEntry {

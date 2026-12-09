@@ -12,10 +12,12 @@ function setup(env = {}, metaPayload = { messages: [{ id: "wamid.outbound" }] })
     select() { return this; },
     eq() { return this; },
     async maybeSingle() {
-      return { data: table === 'organization_members' ? { role: 'admin' } : { time_zone: 'America/Mexico_City' }, error: null };
+      if (table === 'organization_members') return { data: { role: 'admin' }, error: null };
+      if (table === 'whatsapp_phone_opt_outs') return { data: env.optedOut ? { phone_key: '525512345678' } : null, error: null };
+      return { data: { time_zone: 'America/Mexico_City' }, error: null };
     },
     async single() {
-      return { data: { id: 'employee', name: 'Junito Perez', phone: '525512345678', active: true }, error: null };
+      return { data: { id: 'employee', name: 'Junito Perez', phone: '525512345678', active: true, whatsapp_opt_in_at: env.employeeConsented === false ? null : '2026-12-01T12:00:00Z' }, error: null };
     },
     async upsert(row) { rows.push({ table, row }); return { error: null }; },
   });
@@ -70,6 +72,7 @@ test('welcome uses the configured sender and approved-template structure with em
  const app=setup();
  await app.run();
  assert.match(app.sends[0].url,/configured-number\/messages$/);
+ assert.match(app.sends[0].url,/graph\.facebook\.com\/v27\.0\//);
  assert.equal(app.sends[0].body.to,'525512345678');
  assert.equal(app.sends[0].body.type,'template');
  assert.equal(app.sends[0].body.template.name,'chkdoor_bienvenida');
@@ -140,4 +143,19 @@ test('template acceptance without a provider ID is never reported as sent', asyn
   assert.equal(response.status, 502);
   assert.equal((await response.json()).sent, false);
   assert.equal(app.rows.length, 0);
+});
+
+test('welcome is blocked when the employee has no recorded opt-in', async () => {
+  const app = setup({ employeeConsented: false });
+  const response = await app.run();
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error, "No hay consentimiento de WhatsApp registrado para este empleado.");
+  assert.equal(app.sends.length, 0);
+});
+
+test('welcome is blocked after a phone-level opt-out', async () => {
+  const app = setup({ optedOut: true });
+  const response = await app.run();
+  assert.equal(response.status, 403);
+  assert.equal(app.sends.length, 0);
 });
