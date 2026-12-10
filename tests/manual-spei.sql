@@ -18,6 +18,12 @@ begin
  select id into req from public.billing_spei_requests where organization_id=org and status='pending';
  if req is null then raise exception 'TEST FAILED: signup did not create subscription request'; end if;
  if coalesce((public.my_billing_entitlement(org)->>'active')::boolean,false) then raise exception 'TEST FAILED: request activated service'; end if;
+ execute 'reset role';
+ begin
+  perform public.reserve_billing_checkout(org,'empresa',2);
+  raise exception 'TEST FAILED: Mercado Pago checkout overlapped with SPEI request';
+ exception when raise_exception then if sqlerrm like 'TEST FAILED:%' then raise; end if; end;
+ execute 'set local role authenticated';
  begin perform public.platform_review_spei_request(req,true); raise exception 'TEST FAILED: owner approved request'; exception when insufficient_privilege then null; end;
  begin perform public.platform_record_spei_payment(org,'empresa',2,90,'SPEI-000001'); raise exception 'TEST FAILED: owner confirmed payment'; exception when insufficient_privilege then null; end;
  begin insert into public.billing_spei_settings(id,bank,beneficiary,clabe) values(true,'Otro banco','Otra persona','012345678901234567'); raise exception 'TEST FAILED: owner edited account'; exception when insufficient_privilege then null; end;

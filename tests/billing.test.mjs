@@ -20,7 +20,7 @@ function setup({ role='owner', paymentStatus='approved', amount=90, saveFails=fa
  let shared=readFileSync(new URL('../supabase/functions/_shared/billing.ts',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replace(/^export /gm,'');
  const context=vm.createContext({Request,Response,URL,AbortSignal,Date,console:{error(){}},WebhookSignatureValidator,
   withSupabase(_config,handler){return handler;},
-  Deno:{env:{get(name){return {MERCADOPAGO_ACCESS_TOKEN:'test-token',MERCADOPAGO_WEBHOOK_SECRET:'test-secret',BILLING_APP_URL:'https://example.test',...env}[name];}}},
+  Deno:{env:{get(name){return {MERCADOPAGO_ACCESS_TOKEN:'test-token',MERCADOPAGO_WEBHOOK_SECRET:'test-secret',BILLING_APP_URL:'https://example.test',MERCADOPAGO_CHECKOUT_ENABLED:'true',...env}[name];}}},
   fetch:async(url,options)=>{
    calls.push({url,body:options.body?JSON.parse(options.body):null});
    if(url.includes('/v1/payments/'))return Response.json({id:7,status:paymentStatus,transaction_amount:amount,currency_id:'MXN',date_last_updated:'2026-11-05T11:00:00Z'});
@@ -51,4 +51,33 @@ test('wrong amount never grants an entitlement',async()=>{const app=setup({amoun
 test('chargebacks overwrite the payment state for database revocation',async()=>{const app=setup({paymentStatus:'charged_back'});assert.equal((await app.webhook(signed())).status,200);assert.equal(app.ledger[0].payment_status,'charged_back');});
 test('storage outage requests a provider retry',async()=>{const app=setup({saveFails:true});assert.equal((await app.webhook(signed())).status,503);});
 test('monthly access clamps month ends and handles leap years',()=>{const app=setup();assert.equal(app.shared.nextMonth('2027-01-31T10:00:00Z'),'2027-02-28T10:00:00.000Z');assert.equal(app.shared.nextMonth('2028-01-31T10:00:00Z'),'2028-02-29T10:00:00.000Z');});
-test('retired checkout never creates, refreshes or cancels provider subscriptions',async()=>{for(const role of ['owner','admin'])for(const action of ['checkout','refresh','cancel']){const app=setup({role,reservationCreated:true});const response=await app.checkout({action});assert.equal(response.status,410);assert.match((await response.json()).error,/SPEI/);assert.equal(app.calls.length,0);}});
+test('checkout uses the server-calculated contract and returns Mercado Pago authorization URL',async()=>{
+ const app=setup({reservationCreated:true});
+ const response=await app.checkout();
+ assert.equal(response.status,200);
+ assert.equal((await response.json()).url,contract.checkout_url);
+ const creation=app.calls.find(call=>call.url==='https://api.mercadopago.com/preapproval');
+ assert.equal(creation.body.external_reference,contract.id);
+ assert.equal(creation.body.auto_recurring.transaction_amount,contract.monthly_amount);
+ assert.equal(creation.body.auto_recurring.currency_id,'MXN');
+});
+test('retries reuse the reserved checkout instead of creating a second provider subscription',async()=>{
+ const app=setup();
+ const response=await app.checkout();
+ assert.equal(response.status,200);
+ assert.equal((await response.json()).url,contract.checkout_url);
+ assert.equal(app.calls.some(call=>call.url==='https://api.mercadopago.com/preapproval'),false);
+});
+test('disabled checkout feature flag prevents reservation and provider calls',async()=>{
+ const app=setup({env:{MERCADOPAGO_CHECKOUT_ENABLED:'false'},reservationCreated:true});
+ const response=await app.checkout();
+ assert.equal(response.status,503);
+ assert.equal(app.calls.some(call=>call.rpc==='reserve_billing_checkout'),false);
+ assert.equal(app.calls.some(call=>call.url?.startsWith('https://api.mercadopago.com')),false);
+});
+test('only organization owners can create Mercado Pago subscriptions',async()=>{
+ const app=setup({role:'admin',reservationCreated:true});
+ const response=await app.checkout();
+ assert.equal(response.status,403);
+ assert.equal(app.calls.some(call=>call.url?.startsWith('https://api.mercadopago.com')),false);
+});

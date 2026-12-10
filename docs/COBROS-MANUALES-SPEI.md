@@ -1,5 +1,7 @@
 # Suscripciones con autorización y pago manual SPEI
 
+SPEI permanece como alternativa al cobro recurrente de Mercado Pago. Una organización no puede mantener simultáneamente una solicitud SPEI pendiente/autorizada y una nueva suscripción recurrente de Mercado Pago.
+
 1. El propietario elige Básico ($29 MXN por colaborador/mes, hasta 25) o Empresa ($45 MXN) y pulsa **Solicitar suscripción** en Configuración. Corporativo se cotiza por separado. Solicitar no activa el servicio.
 2. El administrador de plataforma revisa la solicitud en `/plataforma`. Configura la cuenta receptora (banco, beneficiario, CLABE e instrucciones para enviar el comprobante). Solo ese rol puede cambiar los datos bancarios.
 3. Al pulsar **Autorizar y compartir datos SPEI**, la empresa puede consultar los datos de pago en Configuración. No se envían mensajes de WhatsApp ni correos automáticos; el administrador puede compartirlos por su canal habitual. La autorización todavía no concede acceso.
@@ -10,8 +12,8 @@ La pantalla de cliente no puede confirmar pagos ni activar acceso. Las cortesía
 
 ## Despliegue
 
-Aplicar `20261114190000_manual_spei_billing.sql` antes de publicar el frontend. Desplegar `billing-checkout`, `billing-maintenance` y `launch-readiness`. El checkout anterior responde 410 y no llama a Mercado Pago; maintenance informa que el servicio es manual. El workflow de cobros ya no tiene programación ni invoca proveedores. `BILLING_ENABLED` deja de activar conciliaciones.
+Aplicar `20261114190000_manual_spei_billing.sql` y las migraciones posteriores antes de publicar el frontend. `billing-checkout` permite iniciar, actualizar y cancelar suscripciones Mercado Pago solo si `MERCADOPAGO_CHECKOUT_ENABLED=true` y los secretos están configurados. SPEI no requiere esa bandera. `billing-maintenance` y la conciliación programada siguen desactivadas mientras se valida el flujo.
 
-No eliminar historial ni credenciales de proveedor a ciegas. `billing-webhook` permanece únicamente para recibir correcciones de pagos históricos con firma válida; no crea cobros nuevos. Si existen autorizaciones recurrentes anteriores, revisar y cancelar esas autorizaciones en la cuenta del proveedor para detener cargos externos a CHKDOOR. El cambio de interfaz no cancela contratos ya autorizados en Mercado Pago.
+No eliminar historial ni credenciales de proveedor a ciegas. `billing-webhook` valida la firma y concilia los cobros/notificaciones. Si existen autorizaciones recurrentes anteriores, revisar y cancelar esas autorizaciones en la cuenta del proveedor para detener cargos externos a CHKDOOR. El cambio de interfaz no cancela contratos ya autorizados en Mercado Pago.
 
 Las pruebas SQL `manual-spei.sql` verifican aislamiento entre empresas, controles de roles, datos bancarios antes/después de autorización, confirmación, importe, duplicados y renovaciones. `npm run test:db` usa una base local desechable.

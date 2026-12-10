@@ -1,6 +1,6 @@
 -- Disposable local database only. Caller rolls back the entire suite.
 do $$
-declare owner_id uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid(); org uuid; emp uuid:=gen_random_uuid(); reservation jsonb; contract uuid; first_result jsonb;
+declare owner_id uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid(); org uuid; emp uuid:=gen_random_uuid(); spei_request uuid; reservation jsonb; contract uuid; first_result jsonb;
 begin
  insert into auth.users(id,email) values(owner_id,owner_id||'@test.invalid'),(outsider,outsider||'@test.invalid');
  perform set_config('request.jwt.claim.sub',owner_id::text,true);
@@ -19,8 +19,19 @@ begin
   insert into public.clock_entries(organization_id,employee_id,type,source,provider_message_id,timestamp) values(org,emp,'in','whatsapp','unpaid-start',now());
   raise exception 'TEST FAILED: unpaid company started a shift';
  exception when sqlstate 'PBC01' then null; end;
+ select id into spei_request from public.billing_spei_requests where organization_id=org and status='pending';
+ begin
+  perform public.reserve_billing_checkout(org,'empresa',1);
+  raise exception 'TEST FAILED: Mercado Pago checkout overlapped with signup SPEI request';
+ exception when raise_exception then if sqlerrm like 'TEST FAILED:%' then raise; end if; end;
+ perform public.cancel_spei_subscription_request(org,spei_request);
+ if (select status from public.billing_spei_requests where id=spei_request)<>'cancelled' then raise exception 'TEST FAILED: pending SPEI request not cancelled'; end if;
  reservation:=public.reserve_billing_checkout(org,'empresa',1); contract:=(reservation->'subscription'->>'id')::uuid;
  if not (reservation->>'created')::boolean or (reservation->'subscription'->>'monthly_amount')::numeric<>45 then raise exception 'TEST FAILED: server pricing'; end if;
+ begin
+  perform public.request_spei_subscription(org,'empresa',1);
+  raise exception 'TEST FAILED: SPEI request overlapped with Mercado Pago';
+ exception when raise_exception then if sqlerrm like 'TEST FAILED:%' then raise; end if; end;
  first_result:=public.reserve_billing_checkout(org,'basico',1);
  if (first_result->>'created')::boolean or first_result->'subscription'->>'id'<>contract::text then raise exception 'TEST FAILED: duplicate checkout reservation'; end if;
  update public.billing_subscriptions set status='authorized',provider_id='provider-test' where id=contract;
