@@ -268,6 +268,15 @@ html { scroll-behavior: smooth; }
 .brand-symbol > img { position: absolute; width: 84px !important; height: 84px !important; max-width: none; left: -23px; top: -17px; padding: 0 !important; border-radius: 0 !important; }
 .product-brand-inverse { color: #fff; }
 @media(max-width:480px) { .admin-panel header.lg\:hidden .brand-symbol { width: 26px; height: 26px; } .admin-panel header.lg\:hidden .brand-symbol > img { width: 58px !important; height: 58px !important; left: -16px; top: -12px; } }
+@media(max-width:640px) {
+  .admin-panel header.lg\:hidden > select { max-width: min(42vw, 14rem); font-size: 12px; }
+  .admin-panel .live-clock-widget { max-width: 100%; gap: 8px; padding: 8px 10px; }
+  .admin-panel .live-clock-widget > .clock-mark { width: 38px; height: 38px; }
+  .admin-panel .live-clock-widget > div > span { font-size: 11px; }
+  .admin-panel .live-clock-widget time { font-size: 1rem; }
+  .admin-panel .dashboard-review { align-items: flex-start; }
+  .admin-panel .dashboard-review > button { width: 100%; }
+}
 /* The same native clock master is used for branding and the company time. */
 .clock-mark { display: block; width: 100%; height: auto; flex-shrink: 0; }
 .brand-symbol > .clock-mark { width: 100%; height: 100%; }

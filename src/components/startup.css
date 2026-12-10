@@ -2,3 +2,4 @@
 @media(max-width:600px){.startup-overlay{padding:22px 20px}.startup-top .product-brand>span{font-size:17px}.startup-top .brand-symbol{width:30px;height:30px}.startup-top .brand-symbol img{width:67px!important;height:67px!important;left:-18px;top:-14px}.startup-skip{font-size:10px;padding:8px 10px}.startup-skip span{margin-left:4px}.startup-card{margin:40px auto}.startup-scene{margin-top:40px}.startup-stages{gap:12px}.startup-stages span{font-size:9px;flex-direction:column;max-width:90px}.startup-bottom{font-size:7px}.cd-feature-card.spotlight-card{padding:24px}.startup-card .startup-title{font-size:34px}}
 @media(prefers-reduced-motion:reduce){.startup-root{display:none}.motion-line{will-change:auto}.startup-stages span{transition:none}}
 .admin-panel .dashboard-card.spotlight-card{padding:20px}
+.admin-panel .dashboard-card .text-xs{font-size:13px;line-height:1.45}
