@@ -37,6 +37,21 @@ begin
  update public.billing_subscriptions set status='authorized',provider_id='provider-test' where id=contract;
  if (public.billing_entitlement(org)->>'active')::boolean then raise exception 'TEST FAILED: authorization without payment activated access'; end if;
  perform public.apply_billing_payment('payment-test',contract,'approved',45,now()-interval '1 day',now()+interval '29 days',now());
+ begin
+  perform public.apply_billing_payment('pending-payment-test',contract,'pending',45,now()-interval '1 day',now()+interval '29 days',now());
+  raise exception 'TEST FAILED: pending payment was accepted';
+ exception when sqlstate '22023' then null;
+ end;
+ begin
+  perform public.apply_billing_payment('wrong-amount-payment-test',contract,'approved',450,now()-interval '1 day',now()+interval '29 days',now());
+  raise exception 'TEST FAILED: mismatched payment amount was accepted';
+ exception when sqlstate '22023' then null;
+ end;
+ begin
+  perform public.apply_billing_payment('overlong-period-payment-test',contract,'approved',45,now()-interval '1 day',now()+interval '60 days',now());
+  raise exception 'TEST FAILED: overlong payment period was accepted';
+ exception when sqlstate '22023' then null;
+ end;
  perform public.require_premium_billing_for_org(org);
  if (public.billing_entitlement(org)->>'seats')::integer<>1 then raise exception 'TEST FAILED: paid seat limit'; end if;
  update public.billing_subscriptions set status='cancelled' where id=contract;

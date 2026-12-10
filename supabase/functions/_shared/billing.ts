@@ -50,18 +50,28 @@ export async function storeSubscription(db: SupabaseClient, contract: Contract, 
 }
 export async function applyInvoice(db: SupabaseClient, invoice: Invoice) {
   if (!invoice.payment?.id) return;
+  if (typeof invoice.preapproval_id !== 'string' || !invoice.preapproval_id.trim()) throw new Error('Factura sin suscripción asociada.');
   const { data: contract, error } = await db.from('billing_subscriptions').select('*').eq('provider_id', invoice.preapproval_id).maybeSingle();
   if (error) throw new Error('No se pudo consultar el contrato.');
-  if (!contract) throw new Error('Contrato todavía no vinculado. Reintentar.');
+  if (!contract || contract.provider_id !== invoice.preapproval_id) throw new Error('Contrato todavía no vinculado. Reintentar.');
   const payment = await mp<Payment>(`/v1/payments/${encodeURIComponent(String(invoice.payment.id))}`);
-  if (String(payment.id) !== String(invoice.payment.id) || payment.currency_id !== 'MXN'
+  if (String(payment.id) !== String(invoice.payment.id)) throw new Error('Pago inesperado.');
+  if (['pending', 'authorized', 'in_process', 'in_mediation', 'rejected', 'cancelled'].includes(payment.status)) return;
+  const refundedAmount = Number(payment.transaction_amount_refunded ?? 0);
+  const approvedAt = Date.parse(payment.date_approved ?? '');
+  const modifiedAt = Date.parse(payment.date_last_updated);
+  if (!['approved', 'refunded', 'charged_back'].includes(payment.status)
+    || payment.currency_id !== 'MXN'
     || Number(payment.transaction_amount) !== Number(contract.monthly_amount)
-    || !Number.isFinite(Date.parse(payment.date_last_updated))) throw new Error('Pago inesperado.');
-  const starts = new Date(invoice.debit_date);
-  if (!Number.isFinite(starts.getTime())) throw new Error('Periodo de cobro inválido.');
+    || !Number.isFinite(refundedAmount)
+    || refundedAmount < 0
+    || !Number.isFinite(approvedAt)
+    || !Number.isFinite(modifiedAt)
+    || approvedAt > modifiedAt) throw new Error('Pago inesperado.');
+  const starts = new Date(approvedAt);
   const { error: saveError } = await db.rpc('apply_billing_payment', {
     payment_id: String(payment.id), contract_id: contract.id,
-    payment_status: Number(payment.transaction_amount_refunded ?? 0) > 0 ? 'refunded' : payment.status,
+    payment_status: refundedAmount > 0 ? 'refunded' : payment.status,
     payment_amount: payment.transaction_amount, starts_at: starts.toISOString(),
     ends_at: nextMonth(starts.toISOString()), modified_at: payment.date_last_updated,
   });

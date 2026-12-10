@@ -11,6 +11,9 @@ export default {
     const { data: member, error: memberError } = await ctx.supabase.from('organization_members').select('role').eq('organization_id', organizationId).eq('user_id', ctx.userClaims!.id).maybeSingle();
     if (memberError) return Response.json({ error: 'No se pudo verificar el acceso.' }, { status: 503 });
     if (member?.role !== 'owner') return Response.json({ error: 'Solo el propietario puede administrar los cobros.' }, { status: 403 });
+    if (action === 'refresh' && Deno.env.get('MERCADOPAGO_CHECKOUT_ENABLED')?.trim() !== 'true') {
+      return Response.json({ error: 'La conciliación de Mercado Pago está desactivada.' }, { status: 503 });
+    }
     try {
       requiredEnv('MERCADOPAGO_ACCESS_TOKEN');
       if (action === 'checkout') {
