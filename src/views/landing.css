@@ -44,6 +44,130 @@
 .cd-operation-close { max-width: 780px; margin-top: 35px; }
 @media(max-width:650px) { .cd-operation-grid { grid-template-columns: 1fr; gap: 20px; } }
 
+/* Brand palette: ink, navy, ocean blue, signal yellow, and magenta. */
+.reference-landing {
+  --blue: var(--brand-blue);
+  --deep: var(--brand-ink);
+  --steel: var(--brand-navy);
+  --orange: var(--brand-magenta);
+  --paper: var(--brand-paper);
+  --muted: #465e67;
+  --line: var(--brand-line);
+}
+.reference-landing .hero-art {
+  background: radial-gradient(ellipse at 45% 40%, #3d8dac 0, #1c415c 58%, #101b23 100%);
+}
+.reference-landing .hero-frame { background: var(--brand-navy); }
+.reference-landing .hero-copy .hero-actions .button,
+.reference-landing .links > .button { background: var(--color-teal-700); }
+.reference-landing .hero-copy .hero-actions .button:hover { background: var(--brand-navy); }
+.reference-landing .hero-demo-link { color: var(--brand-navy); }
+.reference-landing .hero-proof { color: var(--brand-ink); }
+.reference-landing .hero-proof svg { color: var(--brand-yellow); }
+.reference-landing .category::before { background: var(--brand-magenta); }
+.circular-badge { background: var(--brand-navy); }
+.circular-badge-center { color: var(--brand-ink); background: var(--brand-yellow); }
+.circular-badge-link:hover .circular-badge-center { background: #d3ce32; }
+.circular-badge-toggle { background: var(--brand-ink); }
+.circular-badge-toggle:focus-visible { outline-color: var(--brand-yellow) !important; }
+.chkdor-landing {
+  --cd-ink: var(--brand-ink);
+  --cd-paper: var(--brand-paper);
+  --cd-muted: #465e67;
+}
+.chkdor-landing .cd-hero,
+.chkdor-landing .cd-final { background: var(--brand-navy); color: #fff; }
+.chkdor-landing .cd-hero h1 em,
+.chkdor-landing .cd-final em { color: var(--brand-yellow); }
+.chkdor-landing .cd-hero .cd-button,
+.chkdor-landing .cd-button-light,
+.chkdor-landing .cd-chat-actions button[aria-pressed=true] {
+  background: var(--brand-yellow);
+  color: var(--brand-ink) !important;
+}
+.chkdor-landing .cd-hero .cd-button:hover,
+.chkdor-landing .cd-button-light:hover { background: #d3ce32; }
+.chkdor-landing .cd-button { background: var(--color-teal-700); }
+.chkdor-landing .cd-button:hover,
+.chkdor-landing .cd-chat-head { background: var(--brand-navy); }
+.chkdor-landing .cd-chat-actions button[aria-pressed=true] { border-color: var(--brand-yellow); }
+.chkdor-landing .cd-user { background: var(--color-teal-700); }
+.chkdor-landing .cd-feature-top > svg,
+.chkdor-landing .cd-steps article > svg { color: var(--brand-blue); }
+.chkdor-landing .cd-feature-top > span,
+.chkdor-landing .cd-step-num { color: var(--brand-magenta); }
+.chkdor-landing .cd-demo-section { background: #edf2f3; }
+.chkdor-landing .cd-demo-note { border-color: var(--brand-magenta); }
+.chkdor-landing .cd-floating { border-left-color: var(--brand-magenta); color: var(--brand-navy); }
+.chkdor-landing .cd-status { background: var(--brand-yellow); border-color: var(--brand-yellow); }
+.chkdor-landing .cd-scope-card { border-left-color: var(--brand-magenta); background: #edf2f3; }
+.chkdor-landing .cd-onboarding { background: var(--brand-paper); border-color: var(--brand-line); }
+.chkdor-landing .cd-pricing {
+  background:
+    radial-gradient(ellipse at 15% 15%, #3d8dac20, transparent 27rem),
+    radial-gradient(ellipse at 85% 90%, #ac0b4c12, transparent 24rem),
+    linear-gradient(145deg, #edf2f3 0%, #f9fbfa 50%, #e8f0f2 100%);
+}
+.chkdor-landing .cd-pricing-head .cd-eyebrow,
+.chkdor-landing .cd-pricing-kicker { color: var(--color-teal-700); }
+.chkdor-landing .cd-pricing-head h2,
+.chkdor-landing .cd-pricing-benefits > p,
+.chkdor-landing .cd-pricing-extra strong,
+.chkdor-landing .cd-pricing-extra b,
+.chkdor-landing .cd-pricing-card h3,
+.chkdor-landing .cd-pricing-price { color: var(--brand-ink); }
+.chkdor-landing .cd-pricing-card {
+  border-color: #1c415c20;
+  box-shadow: 0 18px 50px #101b2310, 0 2px 8px #101b2308;
+}
+.chkdor-landing .cd-pricing-card:hover {
+  border-color: #3d8dac66;
+  box-shadow: 0 26px 60px #101b2318, 0 3px 12px #101b230c;
+}
+.chkdor-landing .cd-pricing-card.is-featured {
+  border-color: #ac0b4c40;
+  box-shadow: 0 30px 80px #101b2318, 0 4px 18px #101b230c;
+}
+.chkdor-landing .cd-pricing-card-main { background: linear-gradient(145deg, #fffffff7, #f5f7f6e0); }
+.chkdor-landing .cd-pricing-benefits { border-color: #1c415c20; background: linear-gradient(145deg, #deedf166, #ffffffc2); }
+.chkdor-landing .cd-pricing-included { border-color: #e0db3f80; background: #e0db3f24; color: var(--brand-ink); }
+.chkdor-landing .cd-pricing-included svg { color: var(--color-teal-700); }
+.chkdor-landing .cd-pricing-extra { border-color: #3d8dac30; }
+.chkdor-landing .cd-pricing-extra-mark { background: var(--brand-magenta); }
+.chkdor-landing .cd-pricing-popular { background: #e0db3f55; color: #4a4710; }
+.chkdor-landing .cd-pricing-description { color: var(--color-gray-500); }
+.chkdor-landing .cd-pricing-items { color: var(--color-gray-800); }
+.chkdor-landing .cd-pricing-items li > span { background: #deedf1; color: var(--color-teal-700); }
+.chkdor-landing .cd-pricing-card.is-featured .cd-pricing-items li > span { background: #e0db3f55; color: #4a4710; }
+.chkdor-landing .cd-pricing-button,
+.chkdor-landing .cd-pricing-card.is-featured .cd-pricing-button {
+  border-color: var(--brand-yellow);
+  background: var(--brand-yellow);
+  color: var(--brand-ink);
+}
+.chkdor-landing .cd-pricing-button:hover,
+.chkdor-landing .cd-pricing-card.is-featured .cd-pricing-button:hover { background: #d3ce32; }
+.reference-landing .hero-clock-showcase {
+  background: linear-gradient(145deg, #ffffff20, #1c415c66 42%, #101b23d9);
+  box-shadow: 0 28px 70px #101b2360, inset 0 1px #ffffff50, inset 0 -1px #e0db3f20;
+}
+.reference-landing .hero-clock-showcase::before {
+  background: linear-gradient(125deg, #ffffff26, transparent 28% 72%, #ac0b4c20);
+}
+.reference-landing .hero-clock-dial {
+  background: radial-gradient(circle at 30% 20%, #ffffff38, transparent 34%), radial-gradient(circle at 70% 82%, #e0db3f20, transparent 38%), linear-gradient(145deg, #ffffff16, #101b2360);
+  box-shadow: inset 0 2px 3px #ffffff42, inset 0 -12px 30px #101b2340, 0 16px 35px #101b2340;
+}
+.reference-landing .hero-clock-city,
+.reference-landing .hero-digital-label i,
+.reference-landing .hero-digital-brand b { color: var(--brand-yellow); }
+.reference-landing .hero-digital-label i { background: var(--brand-yellow); box-shadow: 0 0 10px var(--brand-yellow); }
+.reference-landing .hero-clock-digital {
+  background: linear-gradient(145deg, #ffffff24, #1c415cdd 48%, #101b23f2);
+  box-shadow: inset 0 1px 0 #ffffff45, inset 0 0 32px #3d8dac55, 0 12px 30px #101b2355;
+}
+.reference-landing .hero-clock-digital time { color: #f5f7f6; }
+
 /* React Bits inspired Circular Text seal and landing motion. */
 .reference-landing .hero-art { isolation: isolate; }
 .circular-badge {

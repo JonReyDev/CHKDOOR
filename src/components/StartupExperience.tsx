@@ -14,15 +14,15 @@ function Commuter({ x, color, variant }: { x: number; color: string; variant: nu
       <path d="M-5 184 L-16 217" stroke="#f0b891" strokeWidth="9" strokeLinecap="round" />
       <path d="M7 184 L21 203 L29 192" stroke="#f0b891" strokeWidth="9" strokeLinecap="round" />
       <rect x="-10" y="162" width="26" height="48" rx="10" fill={color}/>
-      {variant === 1 && <path d="M-8 166 L-20 174 L-20 202 L-11 205" fill="#a8c61f"/>}
-      <rect x="25" y="181" width="9" height="16" rx="2" fill="#142852"/>
-      <rect x="27" y="184" width="5" height="9" rx="1" fill="#dfe7fd"/>
+      {variant === 1 && <path d="M-8 166 L-20 174 L-20 202 L-11 205" fill="#E0DB3F"/>}
+      <rect x="25" y="181" width="9" height="16" rx="2" fill="#101B23"/>
+      <rect x="27" y="184" width="5" height="9" rx="1" fill="#deedf1"/>
       <circle cx="3" cy="145" r="13" fill="#f0b891"/>
-      <path d={variant === 2 ? 'M-10 149 Q-18 126 5 129 Q23 134 14 151 L11 139 L-6 139 Z' : 'M-10 143 Q-14 125 8 130 Q19 134 16 142 L3 137 Z'} fill="#10234c"/>
-      {variant === 0 && <path d="M-10 143 Q-22 134 -17 158" fill="none" stroke="#10234c" strokeWidth="7" strokeLinecap="round"/>}
+      <path d={variant === 2 ? 'M-10 149 Q-18 126 5 129 Q23 134 14 151 L11 139 L-6 139 Z' : 'M-10 143 Q-14 125 8 130 Q19 134 16 142 L3 137 Z'} fill="#1C415C"/>
+      {variant === 0 && <path d="M-10 143 Q-22 134 -17 158" fill="none" stroke="#1C415C" strokeWidth="7" strokeLinecap="round"/>}
     </g>
-    <g className="walk-leg walk-leg-front"><path d="M-3 208 L-8 232 L-2 254" fill="none" stroke="#dce6ff" strokeWidth="10" strokeLinecap="round"/><path d="M-3 255 H8" stroke="#10234c" strokeWidth="7" strokeLinecap="round"/></g>
-    <g className="walk-leg walk-leg-back"><path d="M9 208 L16 231 L10 254" fill="none" stroke="#8ba4e5" strokeWidth="10" strokeLinecap="round"/><path d="M10 255 H21" stroke="#10234c" strokeWidth="7" strokeLinecap="round"/></g>
+    <g className="walk-leg walk-leg-front"><path d="M-3 208 L-8 232 L-2 254" fill="none" stroke="#deedf1" strokeWidth="10" strokeLinecap="round"/><path d="M-3 255 H8" stroke="#1C415C" strokeWidth="7" strokeLinecap="round"/></g>
+    <g className="walk-leg walk-leg-back"><path d="M9 208 L16 231 L10 254" fill="none" stroke="#8bb9c7" strokeWidth="10" strokeLinecap="round"/><path d="M10 255 H21" stroke="#1C415C" strokeWidth="7" strokeLinecap="round"/></g>
   </g></g>;
 }
 
@@ -81,13 +81,13 @@ export default function StartupExperience({ children }: { children: ReactNode })
       <div className="startup-top"><BrandLogo inverse/><button onClick={finish} className="startup-skip">Omitir animación <span aria-hidden="true">↗</span></button></div>
       <div className="startup-card"><p className="startup-eyebrow">ASÍ COMIENZA UNA JORNADA</p><p className="startup-title">Cada persona.<br/><em>Un nuevo comienzo.</em></p>
       <svg className="startup-scene" viewBox="0 0 800 300" aria-hidden="true">
-        <circle cx="677" cy="53" r="28" fill="#a8c61f"/><path d="M15 258 H785" stroke="#758ed3" strokeWidth="2"/><path d="M15 274 H785" stroke="#758ed3" opacity=".2"/>
-        <g fill="#275f98" opacity=".65"><rect x="35" y="78" width="62" height="173" rx="5"/><rect x="115" y="105" width="85" height="146" rx="5"/><rect x="225" y="58" width="66" height="193" rx="5"/></g>
-        <path d="M52 100 H80 M52 122 H80 M52 144 H80 M132 127 H181 M132 149 H181 M242 80 H273 M242 102 H273" stroke="#a4b7e6" opacity=".4" strokeWidth="6"/>
-        <g><rect x="604" y="85" width="147" height="170" rx="8" fill="#dfe7fd"/><path d="M614 85 L675 55 L741 85" fill="#275f98"/><rect x="652" y="190" width="48" height="65" rx="3" fill="#275f98"/><path d="M676 195 V255" stroke="#a8c61f" strokeWidth="2"/><g fill="#275f98"><rect x="625" y="106" width="30" height="27" rx="2"/><rect x="680" y="106" width="30" height="27" rx="2"/><rect x="625" y="148" width="30" height="27" rx="2"/><rect x="680" y="148" width="30" height="27" rx="2"/></g><text x="678" y="41" textAnchor="middle" fill="#dfe7fd" fontSize="10" letterSpacing="3">TU TRABAJO</text></g>
-        <g><rect x="511" y="178" width="9" height="77" rx="3" fill="#a1b5e9"/><rect x="486" y="116" width="58" height="78" rx="12" fill="#10234c" stroke="#8aa4e6"/><rect x="494" y="125" width="42" height="40" rx="6" fill="#275f98"/><circle cx="515" cy="145" r="11" fill="none" stroke="#dfe7fd" strokeWidth="2"/><path d="M515 138 V145 L520 148" stroke="#a8c61f" strokeWidth="2"/><circle className="check-in-glow" cx="515" cy="176" r="7" fill="#a8c61f" opacity="0"/></g>
-        <Commuter x={60} color="#cc531b" variant={0}/><Commuter x={129} color="#a8c61f" variant={1}/><Commuter x={198} color="#7194df" variant={2}/>
-        <g className="check-in-glow" opacity="0"><rect x="396" y="75" width="173" height="29" rx="14" fill="#a8c61f"/><path className="scene-check" d="M408 89 L413 94 L422 83" fill="none" stroke="#142852" strokeWidth="2" strokeDasharray="45" strokeDashoffset="45"/><text x="431" y="94" fill="#142852" fontSize="10" fontWeight="600">Entrada · ejemplo visual</text></g>
+        <circle cx="677" cy="53" r="28" fill="#E0DB3F"/><path d="M15 258 H785" stroke="#3D8DAC" strokeWidth="2"/><path d="M15 274 H785" stroke="#3D8DAC" opacity=".2"/>
+        <g fill="#3D8DAC" opacity=".65"><rect x="35" y="78" width="62" height="173" rx="5"/><rect x="115" y="105" width="85" height="146" rx="5"/><rect x="225" y="58" width="66" height="193" rx="5"/></g>
+        <path d="M52 100 H80 M52 122 H80 M52 144 H80 M132 127 H181 M132 149 H181 M242 80 H273 M242 102 H273" stroke="#8bb9c7" opacity=".55" strokeWidth="6"/>
+        <g><rect x="604" y="85" width="147" height="170" rx="8" fill="#deedf1"/><path d="M614 85 L675 55 L741 85" fill="#1C415C"/><rect x="652" y="190" width="48" height="65" rx="3" fill="#1C415C"/><path d="M676 195 V255" stroke="#E0DB3F" strokeWidth="2"/><g fill="#3D8DAC"><rect x="625" y="106" width="30" height="27" rx="2"/><rect x="680" y="106" width="30" height="27" rx="2"/><rect x="625" y="148" width="30" height="27" rx="2"/><rect x="680" y="148" width="30" height="27" rx="2"/></g><text x="678" y="41" textAnchor="middle" fill="#deedf1" fontSize="10" letterSpacing="3">TU TRABAJO</text></g>
+        <g><rect x="511" y="178" width="9" height="77" rx="3" fill="#8bb9c7"/><rect x="486" y="116" width="58" height="78" rx="12" fill="#101B23" stroke="#3D8DAC"/><rect x="494" y="125" width="42" height="40" rx="6" fill="#1C415C"/><circle cx="515" cy="145" r="11" fill="none" stroke="#deedf1" strokeWidth="2"/><path d="M515 138 V145 L520 148" stroke="#E0DB3F" strokeWidth="2"/><circle className="check-in-glow" cx="515" cy="176" r="7" fill="#E0DB3F" opacity="0"/></g>
+        <Commuter x={60} color="#AC0B4C" variant={0}/><Commuter x={129} color="#E0DB3F" variant={1}/><Commuter x={198} color="#3D8DAC" variant={2}/>
+        <g className="check-in-glow" opacity="0"><rect x="396" y="75" width="173" height="29" rx="14" fill="#E0DB3F"/><path className="scene-check" d="M408 89 L413 94 L422 83" fill="none" stroke="#101B23" strokeWidth="2" strokeDasharray="45" strokeDashoffset="45"/><text x="431" y="94" fill="#101B23" fontSize="10" fontWeight="600">Entrada · ejemplo visual</text></g>
       </svg>
       <div className="startup-stages" aria-hidden="true">{['Camino al trabajo', 'Checar entrada', 'Comenzar el día'].map((label, i) => <span key={label} className={stage >= i ? 'is-active' : ''}><b>0{i + 1}</b>{label}</span>)}</div>
       <p className="startup-status" role="status">Preparando tu espacio de trabajo…</p></div>
