@@ -1,4 +1,4 @@
-import { currentPresence } from '@/lib/dashboard-presence';
+import { currentPresence, pendingLateCount } from '@/lib/dashboard-presence';
 import SpotlightCard from "@/components/react-bits/SpotlightCard";
 import AnimatedMetric from "@/components/AnimatedMetric";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -17,6 +17,7 @@ type ShiftGroup = { name: string; startsAt: string; endsAt: string; people: numb
 export default function DashboardView({ organizationId, timeZone, onViewRecords, onViewOvertime }: { organizationId: string; timeZone: string; onViewRecords: () => void; onViewOvertime: () => void }) {
   const [selectedCard, setSelectedCard] = useState<string | null>(null);
   const [absentEmployees, setAbsentEmployees] = useState<Employee[]>([]);
+  const [acceptedLateEmployeeIds, setAcceptedLateEmployeeIds] = useState<Set<string>>(new Set());
   const detailRef = useRef<HTMLElement>(null);
   useEffect(() => { if (selectedCard) detailRef.current?.focus(); }, [selectedCard]);
   const [summary, setSummary] = useState<Summary | null>(null);
@@ -33,12 +34,13 @@ export default function DashboardView({ organizationId, timeZone, onViewRecords,
       const day = dateAt(new Date(), timeZone);
       const start = zonedDateTime(offsetDate(weekStart(day), -1), "00:00", timeZone).toISOString();
       const end = zonedDateTime(offsetDate(day, 2), "00:00", timeZone).toISOString();
-      const [employees, entries, versions, assignments, approvedLeave] = await Promise.all([
+      const [employees, entries, versions, assignments, approvedLeave, lateIncidents] = await Promise.all([
         allRows<Employee>((a,b) => supabase.from("employees").select("*").eq("organization_id",organizationId).order("id").range(a,b)),
         allRows<ClockEntry>((a,b) => supabase.from("effective_clock_entries").select("*").eq("organization_id",organizationId).eq("is_demo",false).gte("timestamp",start).lt("timestamp",end).order("timestamp").order("id").range(a,b)),
         allRows<{snapshot:Schedule; effective_from:string; captured_at:string}>((a,b) => supabase.from("schedule_versions").select("snapshot,effective_from,captured_at").eq("organization_id",organizationId).lte("effective_from",day).order("id").range(a,b)),
         allRows<Assignment>((a,b) => supabase.from("employee_schedule_assignments").select("*").eq("organization_id",organizationId).order("id").range(a,b)),
         allRows<AttendanceIncident>((a,b) => supabase.from("attendance_incidents").select("*").eq("organization_id",organizationId).eq("incident_date",day).in("source",["manual","whatsapp"]).eq("status","excused").in("incident_type",["vacation","permission","sick_leave"]).order("id").range(a,b)),
+        allRows<AttendanceIncident>((a,b) => supabase.from("attendance_incidents").select("*").eq("organization_id",organizationId).eq("incident_date",day).eq("incident_type","late_arrival").order("id").range(a,b)),
       ]);
       const schedules=versions.map((v)=>({...v.snapshot,effective_from:v.effective_from,captured_at:v.captured_at}));
       const allJourneys=calculateJourneys(entries,schedules,assignments,timeZone);
@@ -51,6 +53,7 @@ export default function DashboardView({ organizationId, timeZone, onViewRecords,
       const present=new Set(currentlyPresent.map((journey)=>journey.employeeId));
       const arrived=new Set(today.filter((journey)=>journey.checkIn).map((journey)=>journey.employeeId));
       const onLeave=new Set(approvedLeave.map((incident)=>incident.employee_id));
+      const acceptedLate=new Set(lateIncidents.filter((incident)=>incident.status==="excused").map((incident)=>incident.employee_id));
       const absentList: Employee[]=[];let pending=false;let scheduled=false;
       for(const employee of active){
         const schedule=scheduleFor(employee.id,day,schedules,assignments);
@@ -77,7 +80,7 @@ export default function DashboardView({ organizationId, timeZone, onViewRecords,
         shiftGroups.set(schedule.name, group);
       }
       setTodayShifts([...shiftGroups.values()].sort((a, b) => a.startsAt.localeCompare(b.startsAt)));
-      setPresentJourneys(currentlyPresent);setActiveEmployeeIds(new Set(active.map((employee) => employee.id)));setAbsentEmployees(absentList);setJourneys(today);setEmployeeNames(Object.fromEntries(employees.map((e)=>[e.id,e.name])));
+      setPresentJourneys(currentlyPresent);setActiveEmployeeIds(new Set(active.map((employee)=>employee.id)));setAbsentEmployees(absentList);setJourneys(today);setEmployeeNames(Object.fromEntries(employees.map((e)=>[e.id,e.name])));setAcceptedLateEmployeeIds(acceptedLate);
       setSummary({present:active.filter((e)=>present.has(e.id)).length,absent:absentList.length,late:new Set(today.filter((j)=>j.late).map((j)=>j.employeeId)).size,overtime:today.reduce((sum,j)=>sum+j.overtime,0),scheduled,pending});setError('');
     } catch(e){setError(e instanceof Error?e.message:'No se pudo cargar el resumen.');}
 
@@ -99,7 +102,7 @@ export default function DashboardView({ organizationId, timeZone, onViewRecords,
     { label: "Retardos", value: summary.scheduled ? summary.late : "—", detail: "Entradas después de la tolerancia", icon: AlarmClock, color: "bg-amber-50 text-amber-700" },
     { label: "Horas extras", value: formatHours(summary.overtime), detail: "Jornadas cerradas · por revisar en Reportes", icon: Clock3, color: "bg-blue-50 text-blue-700" },
   ] : [];
-  const lateCount = new Set(journeys.filter((journey) => journey.late).map((journey) => journey.employeeId)).size;
+  const lateCount = pendingLateCount(journeys, acceptedLateEmployeeIds);
   const maxArrivals = Math.max(1, ...weekDays.map((day) => day.arrived));
   const hasReviewItems = absentEmployees.length > 0 || lateCount > 0;
 
@@ -114,7 +117,7 @@ export default function DashboardView({ organizationId, timeZone, onViewRecords,
         <button type="button" onClick={() => setSelectedCard(label)} aria-label={`Ver detalle de ${label}`} aria-pressed={selectedCard === label} className="flex w-full items-center gap-4 rounded-xl text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"><span className={`grid h-14 w-14 shrink-0 place-items-center rounded-xl ${color}`}><Icon className="h-7 w-7" /></span><span className="min-w-0"><span className="block text-sm font-medium text-gray-500">{label}</span><span className="mt-1 block text-3xl font-bold text-gray-900"><AnimatedMetric value={value}/></span><span className="mt-1 block text-xs leading-5 text-gray-500">{detail}</span></span><span aria-hidden="true" className="ml-auto text-blue-700">→</span></button>
       </SpotlightCard>)}</div>
       {hasReviewItems && <aside aria-label="Jornada que requiere revisión" className="dashboard-review flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4">
-        <div className="flex min-w-0 items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-amber-700"><AlarmClock className="h-5 w-5" /></span><div><h2 className="text-sm font-semibold text-gray-900">Revisa la jornada de hoy</h2><p className="mt-1 text-sm leading-5 text-gray-700">{absentEmployees.length > 0 && `${absentEmployees.length} ${absentEmployees.length === 1 ? "persona sin entrada registrada" : "personas sin entrada registrada"}`}{absentEmployees.length > 0 && lateCount > 0 ? " · " : ""}{lateCount > 0 && `${lateCount} ${lateCount === 1 ? "entrada después de tolerancia" : "entradas después de tolerancia"}`}. Verifica los registros antes de tomar decisiones.</p></div></div>
+        <div className="flex min-w-0 items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-amber-700"><AlarmClock className="h-5 w-5" /></span><div><h2 className="text-sm font-semibold text-gray-900">Revisa la jornada de hoy</h2><p className="mt-1 text-sm leading-5 text-gray-700">{absentEmployees.length > 0 && `${absentEmployees.length} ${absentEmployees.length === 1 ? "persona sin entrada registrada" : "personas sin entrada registrada"}`}{absentEmployees.length > 0 && lateCount > 0 ? " · " : ""}{lateCount > 0 && `${lateCount} ${lateCount === 1 ? "retardo pendiente de revisar" : "retardos pendientes de revisar"}`}. Verifica los registros antes de tomar decisiones.</p></div></div>
         <button type="button" onClick={onViewRecords} className="shrink-0 rounded-lg border border-amber-300 bg-white px-4 py-2.5 text-sm font-semibold text-amber-900 hover:bg-amber-100">Revisar registros</button>
       </aside>}
       {selectedCard && <section ref={detailRef} tabIndex={-1} aria-label={`Detalle de ${selectedCard}`} className="rounded-2xl border border-blue-100 bg-white p-6 shadow-sm focus:outline-none">

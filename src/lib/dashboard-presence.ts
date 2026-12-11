@@ -11,3 +11,7 @@ export function currentPresence(journeys: Journey[], now = new Date()): Journey[
   }
   return [...latest.values()].filter(journey => !journey.checkOut && now.getTime() - Date.parse(journey.checkIn) < 24 * 60 * 60 * 1000);
 }
+
+export function pendingLateCount(journeys: Pick<Journey, 'employeeId' | 'late'>[], acceptedEmployeeIds: ReadonlySet<string>): number {
+  return new Set(journeys.filter(journey => journey.late && !acceptedEmployeeIds.has(journey.employeeId)).map(journey => journey.employeeId)).size;
+}
