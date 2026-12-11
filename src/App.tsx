@@ -2,6 +2,7 @@ import { useReveal } from "@/hooks/useReveal";
 import PremiumGate from "@/components/PremiumGate";
 import BrandLogo from "@/components/BrandLogo";
 import LiveClock from "@/components/LiveClock";
+import PlanMenuCard from "@/components/PlanMenuCard";
 import { lazy, Suspense, useEffect, useState } from "react";
 import {
   LayoutDashboard, Users, Clock, FileText,
@@ -210,7 +211,10 @@ function App() {
 
         {/* Footer */}
         <div className="p-4 border-t border-gray-100">
-          {platformAccess?.allowed && <a href="/plataforma" className="mb-3 block rounded-lg bg-teal-50 px-2 py-2 text-sm font-semibold text-teal-700">Administrar plataforma</a>}
+          <PlanMenuCard
+            organizationId={organizationId}
+            onOpenPayments={() => { setActive("company"); setActiveSection("Configuración"); setSidebarOpen(false); }}
+          />
           <a href="/mi-jornada" className="mb-3 block px-2 text-sm text-teal-700">Mi jornada</a>
           <div className="mb-3 truncate text-xs text-gray-500" title={sessionUser.email}>{sessionUser.email}</div>
           <button onClick={signOut} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-xs text-gray-500 hover:bg-gray-50 hover:text-gray-800"><LogOut className="h-4 w-4" />Cerrar sesión</button>
