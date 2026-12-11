@@ -14,8 +14,14 @@ verify_jwt = false
 [functions.billing-maintenance]
 verify_jwt = false
 
+[functions.billing-renewal-reminders]
+verify_jwt = false
+
 [functions.launch-readiness]
 verify_jwt = false
 
 [functions.whatsapp-launch-test]
+verify_jwt = false
+
+[functions.daily-report-email]
 verify_jwt = false

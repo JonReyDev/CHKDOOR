@@ -11,6 +11,8 @@ import { Check, AlarmClock, UserX, Clock3 } from "lucide-react";
 import { useReveal } from "@/hooks/useReveal";
 
 type Summary = { present: number; absent: number; late: number; overtime: number; scheduled: boolean; pending: boolean };
+type WeekDay = { date: string; label: string; arrived: number; scheduled: number; future: boolean };
+type ShiftGroup = { name: string; startsAt: string; endsAt: string; people: number };
 
 export default function DashboardView({ organizationId, timeZone, onViewRecords, onViewOvertime }: { organizationId: string; timeZone: string; onViewRecords: () => void; onViewOvertime: () => void }) {
   const [selectedCard, setSelectedCard] = useState<string | null>(null);
@@ -23,6 +25,8 @@ export default function DashboardView({ organizationId, timeZone, onViewRecords,
   const [journeys, setJourneys] = useState<Journey[]>([]);
   const [activeEmployeeIds, setActiveEmployeeIds] = useState<Set<string>>(new Set());
   const [employeeNames, setEmployeeNames] = useState<Record<string,string>>({});
+  const [weekDays, setWeekDays] = useState<WeekDay[]>([]);
+  const [todayShifts, setTodayShifts] = useState<ShiftGroup[]>([]);
   const [error, setError] = useState("");
   const loadDashboard = useCallback(async () => {
     try {
@@ -55,6 +59,24 @@ export default function DashboardView({ organizationId, timeZone, onViewRecords,
         if(onLeave.has(employee.id)||arrived.has(employee.id))continue;
         if(!ready)pending=true;else absentList.push(employee);
       }
+      const monday = weekStart(day);
+      const week = Array.from({ length: 7 }, (_, index) => offsetDate(monday, index));
+      setWeekDays(week.map((date) => {
+        const dateJourneys = allJourneys.filter((journey) => journey.date === date);
+        const checkedIn = new Set(dateJourneys.filter((journey) => journey.checkIn).map((journey) => journey.employeeId));
+        const scheduledEmployees = active.filter((employee) => Boolean(scheduleFor(employee.id, date, schedules, assignments)));
+        const label = new Intl.DateTimeFormat("es-MX", { weekday: "short", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`)).replace(".", "");
+        return { date, label: label.charAt(0).toUpperCase() + label.slice(1), arrived: date <= day ? checkedIn.size : 0, scheduled: scheduledEmployees.length, future: date > day };
+      }));
+      const shiftGroups = new Map<string, ShiftGroup>();
+      for (const employee of active) {
+        const schedule = scheduleFor(employee.id, day, schedules, assignments);
+        if (!schedule) continue;
+        const group = shiftGroups.get(schedule.name) ?? { name: schedule.name, startsAt: schedule.starts_at.slice(0, 5), endsAt: schedule.ends_at.slice(0, 5), people: 0 };
+        group.people += 1;
+        shiftGroups.set(schedule.name, group);
+      }
+      setTodayShifts([...shiftGroups.values()].sort((a, b) => a.startsAt.localeCompare(b.startsAt)));
       setPresentJourneys(currentlyPresent);setActiveEmployeeIds(new Set(active.map((employee) => employee.id)));setAbsentEmployees(absentList);setJourneys(today);setEmployeeNames(Object.fromEntries(employees.map((e)=>[e.id,e.name])));
       setSummary({present:active.filter((e)=>present.has(e.id)).length,absent:absentList.length,late:new Set(today.filter((j)=>j.late).map((j)=>j.employeeId)).size,overtime:today.reduce((sum,j)=>sum+j.overtime,0),scheduled,pending});setError('');
     } catch(e){setError(e instanceof Error?e.message:'No se pudo cargar el resumen.');}
@@ -78,6 +100,7 @@ export default function DashboardView({ organizationId, timeZone, onViewRecords,
     { label: "Horas extras", value: formatHours(summary.overtime), detail: "Jornadas cerradas · por revisar en Reportes", icon: Clock3, color: "bg-blue-50 text-blue-700" },
   ] : [];
   const lateCount = new Set(journeys.filter((journey) => journey.late).map((journey) => journey.employeeId)).size;
+  const maxArrivals = Math.max(1, ...weekDays.map((day) => day.arrived));
   const hasReviewItems = absentEmployees.length > 0 || lateCount > 0;
 
   const rows = journeys.map((j)=>({id:j.id,name:employeeNames[j.employeeId]??'Empleado',checkIn:j.checkIn,checkOut:j.checkOut,hours:j.worked,present:Boolean(j.checkIn&&!j.checkOut)}));
@@ -107,7 +130,37 @@ export default function DashboardView({ organizationId, timeZone, onViewRecords,
           return ids.length ? <ul className="mt-4 divide-y divide-gray-100">{ids.map((id) => <li key={id} className="py-3 font-semibold text-gray-900">{employeeNames[id] ?? "Empleado"}<span className="ml-3 text-sm font-normal text-gray-600">{selectedCard === "Horas extras" ? formatHours(matching.filter((journey) => journey.employeeId === id).reduce((sum, journey) => sum + journey.overtime, 0)) : selectedCard === "Retardos" ? "Entrada después de la tolerancia" : "Con entrada y sin salida"}</span></li>)}</ul> : <p className="mt-4 text-sm text-gray-500">No hay {selectedCard.toLowerCase()} para mostrar hoy.</p>;
         })()}
       </section>}
-      <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm"><div className="flex items-center justify-between gap-3 p-6"><h2 className="text-lg font-bold text-gray-900">Registros de hoy</h2><button type="button" onClick={onViewRecords} className="text-sm font-semibold text-blue-700 hover:underline">Ver todos</button></div>{rows.length === 0 ? <p className="p-10 text-center text-sm text-gray-500">Todavía no hay entradas ni salidas registradas hoy.</p> : <div className="overflow-x-auto px-6 pb-6"><table className="w-full min-w-[540px] text-left text-sm"><thead className="bg-gray-50 text-xs text-gray-500"><tr>{["Nombre", "Entrada", "Salida", "Horas"].map((label) => <th key={label} scope="col" className="px-4 py-4 font-medium">{label}</th>)}</tr></thead><tbody className="divide-y divide-gray-100">{rows.reverse().map((row) => <tr key={row.id} className="hover:bg-gray-50"><td className="px-4 py-5 font-semibold text-gray-900"><span className={`mr-3 inline-block h-3 w-3 rounded-full ${row.present ? "bg-emerald-500" : "bg-amber-500"}`} aria-hidden="true" />{row.name}</td><td className="px-4 py-5 text-gray-600">{timeLabel(row.checkIn)}</td><td className="px-4 py-5 text-gray-600">{timeLabel(row.checkOut)}</td><td className="px-4 py-5 font-semibold text-gray-700">{row.hours === null ? "—" : formatHours(row.hours)}</td></tr>)}</tbody></table></div>}<p className="px-6 pb-5 text-xs text-gray-500">Horas entre entrada y salida. Las horas extras se calculan con el turno y la comida; se revisan en Reportes.</p></section>
+
+      <div className="grid gap-4 xl:grid-cols-12">
+        <section className="dashboard-panel xl:col-span-8" aria-labelledby="weekly-attendance-title">
+          <div className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><h2 id="weekly-attendance-title" className="text-lg font-semibold text-[#142852]">Asistencia de la semana</h2><p className="mt-1 text-sm text-[#576b8d]">Colaboradores que registraron entrada por día.</p></div><span className="rounded-full bg-[#eef2ff] px-3 py-1.5 text-xs font-semibold text-[#18359A]">{new Intl.DateTimeFormat("es-MX", { timeZone, dateStyle: "medium" }).format(new Date())}</span></div>
+        <div className="grid h-[190px] grid-cols-7 items-end gap-2 sm:gap-4">{weekDays.map((day) => { const height = day.future ? 12 : day.arrived ? Math.max(22, Math.round(day.arrived / maxArrivals * 100)) : 0; return <div key={day.date} className="flex h-full flex-col items-center justify-end gap-2"><span className="text-xs font-semibold text-[#576b8d]">{day.future ? "·" : day.arrived}</span><div className={`flex w-full max-w-16 items-end overflow-hidden rounded-full ${day.future ? "bg-[#f5f7fc]" : "bg-[#e9edf6]"}`} style={{ height: "132px" }} title={`${day.label}: ${day.future ? "pendiente" : `${day.arrived} de ${day.scheduled} programados`}`}><div className={`w-full rounded-full transition-all ${day.future ? "bg-[repeating-linear-gradient(135deg,#d9e1f0_0_4px,#f5f7fc_4px_9px)]" : day.arrived === 0 ? "bg-transparent" : day.date === dateAt(new Date(), timeZone) ? "bg-[#18359A]" : "bg-[#3655BE]"}`} style={{ height: `${height}%` }} /></div><span className={`text-xs font-medium ${day.date === dateAt(new Date(), timeZone) ? "text-[#18359A]" : "text-[#40577c]"}`}>{day.label}</span></div>; })}</div>
+          <div className="mt-4 flex items-center justify-between border-t border-gray-100 pt-4 text-xs text-[#576b8d]"><span>Registros reales · se actualiza cada minuto</span><span>{activeEmployeeIds.size} {activeEmployeeIds.size === 1 ? "colaborador activo" : "colaboradores activos"}</span></div>
+        </section>
+        <section className="dashboard-panel xl:col-span-4" aria-labelledby="today-focus-title">
+          <div className="mb-5"><p className="text-xs font-semibold uppercase tracking-[.12em] text-[#275F98]">Prioridad</p><h2 id="today-focus-title" className="mt-1 text-lg font-semibold text-[#142852]">Atención de hoy</h2></div>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between rounded-2xl bg-[#f5f7fc] px-4 py-3"><span className="text-sm text-[#576b8d]">Equipo activo</span><strong className="text-lg text-[#142852]">{activeEmployeeIds.size}</strong></div>
+            <div className="flex items-center justify-between rounded-2xl bg-[#f6f9e8] px-4 py-3"><span className="text-sm text-[#51620d]">Presentes ahora</span><strong className="text-lg text-[#34410c]">{summary.present}</strong></div>
+            <div className="flex items-center justify-between rounded-2xl bg-[#fff5ee] px-4 py-3"><span className="text-sm text-[#8e3411]">Ausencias confirmadas</span><strong className="text-lg text-[#732b11]">{!summary.scheduled || summary.pending ? "—" : summary.absent}</strong></div>
+          </div>
+          {absentEmployees.length > 0 && <ul className="mt-4 space-y-2">{absentEmployees.slice(0, 3).map((employee) => <li key={employee.id} className="flex items-center gap-2 text-sm text-[#576b8d]"><span className="h-2 w-2 rounded-full bg-[#CC531B]" />{employee.name}</li>)}</ul>}
+          {summary.pending && <p className="mt-4 text-xs leading-5 text-[#8e3411]">La tolerancia de algunos turnos sigue corriendo; las ausencias se confirmarán al terminar.</p>}
+          <button type="button" onClick={onViewRecords} className="mt-5 w-full rounded-full bg-[#18359A] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#142d86]">Abrir movimientos de hoy</button>
+        </section>
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-12">
+        <section className="dashboard-panel overflow-hidden p-0 xl:col-span-8" aria-labelledby="today-records-title">
+          <div className="flex items-center justify-between gap-3 p-5 sm:p-6"><div><h2 id="today-records-title" className="text-lg font-semibold text-[#142852]">Movimientos de hoy</h2><p className="mt-1 text-sm text-[#576b8d]">{rows.length} {rows.length === 1 ? "jornada" : "jornadas"} registradas</p></div><button type="button" onClick={onViewRecords} className="rounded-full border border-[#18359A]/25 px-4 py-2 text-sm font-semibold text-[#18359A] hover:bg-[#eef2ff]">Ver todos</button></div>
+          {rows.length === 0 ? <p className="px-6 pb-8 text-sm text-[#576b8d]">Todavía no hay entradas ni salidas registradas hoy.</p> : <div className="overflow-x-auto px-5 pb-5"><table className="w-full min-w-[520px] text-left text-sm"><thead className="bg-[#f5f7fc] text-xs text-[#576b8d]"><tr>{["Colaborador", "Entrada", "Salida", "Horas"].map((label) => <th key={label} scope="col" className="px-3 py-3 font-semibold">{label}</th>)}</tr></thead><tbody className="divide-y divide-gray-100">{[...rows].reverse().map((row) => <tr key={row.id} className="transition hover:bg-[#f9faff]"><td className="px-3 py-4 font-semibold text-[#142852]"><span className={`mr-3 inline-block h-2.5 w-2.5 rounded-full ${row.present ? "bg-[#A8C61F]" : "bg-[#CC531B]"}`} aria-hidden="true" />{row.name}</td><td className="px-3 py-4 text-[#576b8d]">{timeLabel(row.checkIn)}</td><td className="px-3 py-4 text-[#576b8d]">{timeLabel(row.checkOut)}</td><td className="px-3 py-4 font-semibold text-[#30466e]">{row.hours === null ? "—" : formatHours(row.hours)}</td></tr>)}</tbody></table></div>}
+          <p className="px-6 pb-5 text-xs text-[#576b8d]">Horas entre entrada y salida. Las horas extras se revisan en Reportes.</p>
+        </section>
+        <section className="dashboard-panel xl:col-span-4" aria-labelledby="today-shifts-title">
+          <div className="mb-4 flex items-center justify-between gap-3"><div><h2 id="today-shifts-title" className="text-lg font-semibold text-[#142852]">Turnos de hoy</h2><p className="mt-1 text-sm text-[#576b8d]">Personas programadas por horario.</p></div><Clock3 className="h-5 w-5 text-[#275F98]" /></div>
+          {todayShifts.length ? <ul className="divide-y divide-gray-100">{todayShifts.map((shift) => <li key={shift.name} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-sm font-semibold text-[#142852]">{shift.name}</p><p className="mt-1 text-xs text-[#576b8d]">{shift.startsAt} – {shift.endsAt}</p></div><span className="shrink-0 rounded-full bg-[#eef2ff] px-3 py-1 text-xs font-semibold text-[#18359A]">{shift.people} {shift.people === 1 ? "persona" : "personas"}</span></li>)}</ul> : <p className="rounded-2xl bg-[#f5f7fc] p-4 text-sm text-[#576b8d]">No hay turnos programados para hoy.</p>}
+        </section>
+      </div>
     </>}
   </div>;
 }

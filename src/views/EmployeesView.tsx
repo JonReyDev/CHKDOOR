@@ -7,7 +7,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { getFunctionErrorMessage, supabase, type Employee } from "@/lib/supabase";
 import { formatPhone, isValidMexicanPhone, normalizePhoneNumber } from "@/lib/utils";
 import EmployeeFormWithTabs from "@/views/EmployeeForm";
-import { UserPlus, UserMinus, Search, Phone, Pencil, Trash2, X, AlertTriangle, MessageCircle, Upload, LoaderCircle } from "lucide-react";
+import { UserPlus, UserMinus, Search, Pencil, Trash2, X, AlertTriangle, MessageCircle, Upload, LoaderCircle, Users, SlidersHorizontal } from "lucide-react";
 
 type EmployeeFormIntent = "alta" | "baja";
 type ImportRow = { name: string; role: string; phone: string; pin: string; active: boolean; row: number; error: string };
@@ -71,6 +71,7 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"todos" | "activos" | "inactivos">("todos");
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Employee | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Employee | null>(null);
@@ -99,8 +100,8 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
         allRows<Employee>((from,to)=>supabase.from("employees").select("id,organization_id,name,phone,pin,active,role,created_at,whatsapp_opt_in_at,whatsapp_opt_in_source").eq("organization_id",organizationId).order("name").order("id").range(from,to)),
         allRows<{employee_id:string;details:{laboral?:{departamento?:string}}|null}>((from,to)=>supabase.from("employee_profiles").select("employee_id,details").eq("organization_id",organizationId).order("employee_id").range(from,to)),
       ]);
-      const departments = new Map(profiles.map(profile=>[profile.employee_id,profile.details?.laboral?.departamento??""]));
-      setEmployees(employees.map(employee=>({...employee,department:departments.get(employee.id)??""})));
+      const departments = new Map(profiles.map(profile=>[profile.employee_id,profile.details?.laboral?.departamento?.trim()??""]));
+      setEmployees(employees.map(employee=>({...employee,department:departments.get(employee.id)||employee.department||""})));
     } catch (cause) {
       setEmployees([]);
       setLoadError(cause instanceof Error ? cause.message : "No se pudieron cargar todos los empleados.");
@@ -145,9 +146,11 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
     };
   }, [organizationId, welcomeFeedback?.deliveryStatus, welcomeFeedback?.messageId, welcomeFeedback?.trackingError]);
 
-  const filtered = employees.filter(
-    (e) => e.name.toLowerCase().includes(search.toLowerCase()) || e.phone.includes(search),
-  );
+  const filtered = employees.filter((e) => {
+    const matchesSearch = e.name.toLowerCase().includes(search.toLowerCase()) || e.phone.includes(search) || e.role.toLowerCase().includes(search.toLowerCase());
+    const matchesStatus = statusFilter === "todos" || (statusFilter === "activos" ? e.active : !e.active);
+    return matchesSearch && matchesStatus;
+  });
 
   async function sendWelcome(employee: Employee) {
     setSendingWelcome(employee.id);
@@ -315,26 +318,21 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
 
       {loadError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">No se pudo cargar el equipo: {loadError}</div>}
 
-      {/* Search */}
-      <div className="relative max-w-md">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar por nombre o teléfono..."
-          className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent"
-        />
-      </div>
+      <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm shadow-[#18359A]/[.03]">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-100 px-5 py-4"><div><h2 className="font-semibold text-gray-900">Directorio</h2><p className="mt-0.5 text-xs text-gray-500">{loading ? "Cargando colaboradores…" : `${filtered.length} ${filtered.length === 1 ? "persona" : "personas"} en la vista`}</p></div>
+          <div className="flex flex-wrap items-center gap-2"><label className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" /><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Nombre, puesto o teléfono" className="w-64 max-w-full rounded-xl border border-gray-200 bg-[#f9faff] py-2.5 pl-9 pr-3 text-sm text-gray-900 placeholder-gray-400 outline-none transition focus:border-[#275F98] focus:ring-2 focus:ring-[#275F98]/10" /></label>
+            <label className="flex items-center gap-2 rounded-xl border border-gray-200 px-3 py-2.5 text-sm text-gray-600"><SlidersHorizontal className="h-4 w-4 text-[#275F98]" /><span className="sr-only">Filtrar por estado</span><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)} className="bg-transparent outline-none"><option value="todos">Todo el equipo</option><option value="activos">Activos</option><option value="inactivos">Inactivos</option></select></label>
+          </div>
+        </div>
 
       {/* Table */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+      <div className="overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center h-64"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-teal-600" /></div>
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-gray-50 flex items-center justify-center mb-3">
-              <Phone className="w-6 h-6 text-gray-300" />
+            <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#eef2ff]">
+              <Users className="h-6 w-6 text-[#275F98]" />
             </div>
             <p className="text-sm font-medium text-gray-900">{employees.length === 0 ? "No hay empleados" : "Sin resultados"}</p>
             <p className="text-xs text-gray-500 mt-1">
@@ -411,6 +409,7 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
           </div>
         )}
       </div>
+      </section>
 
       {sendingWelcome && <div role="status" className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
         Enviando bienvenida por WhatsApp a {employees.find((employee) => employee.id === sendingWelcome)?.name ?? "el empleado"}…

@@ -5,11 +5,10 @@ import LiveClock from "@/components/LiveClock";
 import PlanMenuCard from "@/components/PlanMenuCard";
 import { lazy, Suspense, useEffect, useState } from "react";
 import {
-  LayoutDashboard, Users, Clock, FileText,
-  Menu, X, Building2, LogOut, Plus, AlertTriangle, Settings,
+  LayoutDashboard, Users, Clock, FileText, Building2,
+  Menu, X, LogOut, Plus, AlertTriangle, Settings,
 } from "lucide-react";
 const PlatformAdminView = lazy(() => import("@/views/PlatformAdminView"));
-const WorkerJourneyView = lazy(() => import("@/views/WorkerJourneyView"));
 const DashboardView = lazy(() => import("@/views/DashboardView"));
 const EmployeesView = lazy(() => import("@/views/EmployeesView"));
 const RecordsView = lazy(() => import("@/views/RecordsView"));
@@ -42,7 +41,7 @@ function App() {
   const [activeSection, setActiveSection] = useState("Resumen");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sessionUser, setSessionUser] = useState<{ id: string; email?: string; companyName?: string; fullName?: string; requestedPlan?: string } | null>(null);
-  const [showLogin, setShowLogin] = useState(() => ["/login", "/mi-jornada", "/plataforma"].includes(window.location.pathname));
+  const [showLogin, setShowLogin] = useState(() => ["/login", "/plataforma"].includes(window.location.pathname));
   const [platformAccess, setPlatformAccess] = useState<{ userId: string; allowed: boolean; error: boolean } | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -54,7 +53,8 @@ function App() {
   const panelMotion = useReveal(".admin-main > .space-y-8, .admin-main > .space-y-6", Boolean(sessionUserId && organizationId), `${active}-${organizationId}`);
 
   useEffect(() => {
-    const handleNavigation = () => setShowLogin(["/login", "/mi-jornada", "/plataforma"].includes(window.location.pathname));
+    if (window.location.pathname === "/mi-jornada") window.history.replaceState(null, "", "/");
+    const handleNavigation = () => setShowLogin(["/login", "/plataforma"].includes(window.location.pathname));
     window.addEventListener("popstate", handleNavigation);
     return () => window.removeEventListener("popstate", handleNavigation);
   }, []);
@@ -121,16 +121,15 @@ function App() {
   if (authLoading || (sessionUser && !platformReady) || (sessionUser && organizationsLoading && !wantsPlatform)) {
     return <div className="flex min-h-screen items-center justify-center bg-gray-50"><div className="h-10 w-10 animate-spin rounded-full border-b-2 border-teal-600" /></div>;
   }
-  if (!sessionUser) return showLogin ? <AuthView worker={window.location.pathname === "/mi-jornada"} /> : <LandingView />;
+  if (!sessionUser) return showLogin ? <AuthView /> : <LandingView />;
   if (wantsPlatform) {
     if (!platformAccess?.allowed) return <main className="flex min-h-screen items-center justify-center bg-gray-50 p-6"><section className="max-w-md rounded-2xl border bg-white p-6"><h1 className="text-xl font-semibold">{platformAccess?.error ? "No se pudo verificar el acceso" : "Acceso restringido"}</h1><p className="mt-3 text-sm text-gray-600">Este panel es exclusivo del administrador de CHKDOOR.</p><a href="/login?empresa=1" className="mt-4 inline-block text-sm font-semibold text-teal-700">Volver a mi empresa</a><button onClick={signOut} className="ml-4 text-sm text-gray-500">Cerrar sesión</button></section></main>;
     return <Suspense fallback={<p role="status" className="p-8">Cargando administración…</p>}><PlatformAdminView email={sessionUser.email} onSignOut={signOut} /></Suspense>;
   }
-  if (window.location.pathname === "/mi-jornada") return <Suspense fallback={<p role="status" className="p-8">Cargando jornada…</p>}><WorkerJourneyView /></Suspense>;
   if (organizationLoadError) return <main className="flex min-h-screen items-center justify-center bg-gray-50 px-4"><section className="max-w-md rounded-2xl border border-red-100 bg-white p-6 shadow-sm"><h1 className="text-lg font-semibold text-gray-900">No se pudieron cargar tus empresas</h1><p className="mt-2 text-sm text-gray-600">{organizationLoadError}</p><button onClick={() => window.location.reload()} className="mt-4 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white">Volver a intentar</button><button onClick={signOut} className="ml-3 text-sm text-gray-500">Cerrar sesión</button></section></main>;
   if (organizations.length === 0 || showCreateOrganization) return <OrganizationSetupView
     initialCompanyName={organizations.length === 0 ? sessionUser.companyName : ""}
-    initialPlan={sessionUser.requestedPlan} contactEmail={sessionUser.email}
+    contactEmail={sessionUser.email}
     onCancel={organizations.length > 0 ? () => setShowCreateOrganization(false) : undefined}
     onCreated={(organization) => {
       setOrganizations((current) => [...current, organization].sort((a, b) => a.name.localeCompare(b.name)));
@@ -167,7 +166,7 @@ function App() {
   };
 
   return (
-    <div className="admin-panel min-h-screen bg-gray-50 flex">
+    <div className="admin-panel min-h-screen flex">
       {/* Sidebar */}
       <aside
         className={`fixed lg:sticky top-0 left-0 z-40 h-screen w-64 bg-white border-r border-gray-100 flex flex-col transition-transform duration-300 ${
@@ -175,7 +174,7 @@ function App() {
         }`}
       >
         {/* Logo */}
-        <div className="flex items-center gap-3 px-5 h-16 border-b border-gray-100">
+        <div className="flex items-center gap-3 px-5 h-[76px] border-b border-gray-100">
           <BrandLogo live timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />
           <button
             onClick={() => setSidebarOpen(false)}
@@ -188,23 +187,26 @@ function App() {
 
         {/* Nav */}
         <nav className="flex-1 p-3 space-y-1 overflow-y-auto admin-side-nav">
+          <p className="px-3 pb-2 pt-4 text-[11px] font-semibold uppercase tracking-[.14em] text-gray-400">Espacio de trabajo</p>
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeSection === item.label;
             return (
-              <button
-                key={item.label}
-                aria-current={isActive ? "page" : undefined}
-                onClick={() => { setActive(item.id); setActiveSection(item.label); setSidebarOpen(false); }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                  isActive
-                    ? "bg-teal-50 text-teal-700"
-                    : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
-                }`}
-              >
-                <Icon className={`w-5 h-5 ${isActive ? "text-teal-600" : "text-gray-400"}`} />
-                {item.label}
-              </button>
+              <div key={item.label}>
+                {item.id === "company" && <p className="px-3 pb-2 pt-5 text-[11px] font-semibold uppercase tracking-[.14em] text-gray-400">General</p>}
+                <button
+                  aria-current={isActive ? "page" : undefined}
+                  onClick={() => { setActive(item.id); setActiveSection(item.label); setSidebarOpen(false); }}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                    isActive
+                      ? "bg-teal-50 text-teal-700"
+                      : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+                  }`}
+                >
+                  <Icon className={`w-5 h-5 ${isActive ? "text-teal-600" : "text-gray-400"}`} />
+                  {item.label}
+                </button>
+              </div>
             );
           })}
         </nav>

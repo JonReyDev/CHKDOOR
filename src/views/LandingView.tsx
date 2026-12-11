@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { ArrowUpRight, Clock3, MessageCircle, CheckCheck, CalendarDays, FileText, Users, Plus } from 'lucide-react';
+import { ArrowUpRight, Clock3, MessageCircle, CheckCheck, CalendarDays, FileText, Plus } from 'lucide-react';
 import SpotlightCard from '@/components/react-bits/SpotlightCard';
+import PricingSection from '@/components/PricingSection';
+import HeroClockShowcase from '@/components/HeroClockShowcase';
 import './landing-reference.css';
 import './landing.css';
 
@@ -11,8 +13,11 @@ const functions = [
 ];
 const faqs = [
   ['¿Mi equipo necesita otra aplicación?', 'Para registrar su asistencia por WhatsApp, el personal utiliza una conversación desde su teléfono. La administración se realiza en el panel web de CHKDor.'],
+  ['¿Qué necesito para usar WhatsApp?', 'La empresa debe configurar un número en WhatsApp Cloud API y completar la aprobación de las plantillas que Meta solicite. Cada persona necesita conexión a internet para enviar su movimiento.'],
   ['¿Cómo empieza mi empresa?', 'Crea tu cuenta, configura tu empresa y registra a tus colaboradores. Después configura el canal de WhatsApp y los horarios de tu operación.'],
-  ['¿Puedo organizar distintos horarios?', 'Sí. El panel permite crear horarios y asignar turnos de forma individual o masiva.'],
+  ['¿Cuánto cuesta para mi equipo?', 'El plan cuesta $249 MXN al mes, IVA incluido, para hasta 10 colaboradores. Desde el colaborador 11 se agregan $29 MXN al mes por cada persona adicional. Usa la calculadora de precios para ver el total.'],
+  ['¿Cómo se paga y cuándo se activa?', 'El pago mensual se procesa de forma recurrente con Mercado Pago. Autoriza la suscripción en su plataforma y el servicio se activa al confirmarse el primer pago.'],
+  ['¿Puedo organizar distintos horarios?', 'Sí. El panel permite crear horarios y asignar turnos por colaborador. También puedes revisar incidencias, pausas, horas extra y exportar reportes.'],
   ['¿Esta demostración registra asistencia real?', 'No. La conversación de esta página es una simulación local con datos ficticios. No envía mensajes por WhatsApp ni guarda registros de personal.'],
 ];
 export default function LandingView() {
@@ -48,10 +53,7 @@ export default function LandingView() {
         </div>
       </div>
       <figure className="hero-art">
-        <div className="hero-frame">
-          <img src="/landing/jornada-hero.webp" width="1122" height="1402" alt="" loading="eager" {...{ fetchpriority: "high" }} />
-        </div>
-        <span className="photo-mark" aria-hidden="true"></span>
+        <HeroClockShowcase />
       </figure>
     </section>
 
@@ -69,7 +71,31 @@ export default function LandingView() {
           <div className="cd-demo-caption"><span className="cd-dot"/> DATOS FICTICIOS · SOLO PARA EXPLORAR</div>
         </div>
       </div></section>
-      <section id="como-funciona" className="cd-section cd-wrap"><div className="cd-section-head"><p className="cd-eyebrow">DE LA CONFIGURACIÓN A LA JORNADA</p><h2>Empezar tiene{' '}<br/><span>su propio ritmo. Tres pasos.</span></h2></div><div className="cd-steps">{[{icon:Users,title:'Prepara tu equipo',text:'Configura tu empresa, registra colaboradores y asigna sus horarios.'},{icon:MessageCircle,title:'Conecta WhatsApp',text:'Configura el canal y comparte con tu personal cómo registrar su jornada.'},{icon:FileText,title:'Consulta y organiza',text:'Revisa entradas, salidas e incidencias en el panel de administración.'}].map(({icon:Icon,title,text},i)=><article key={title}><span className="cd-step-num">0{i+1}</span><Icon size={23}/><h3>{title}</h3><p>{text}</p></article>)}</div></section>
+      <section id="como-funciona" className="cd-onboarding">
+        <div className="cd-wrap cd-onboarding-inner">
+          <header className="cd-onboarding-head">
+            <h2>Cómo empieza <span>tu empresa</span></h2>
+            <p>Del primer registro al acompañamiento diario.</p>
+          </header>
+          <ol className="cd-onboarding-timeline">
+            {[
+              ['Demostración', 'Explora la conversación de WhatsApp y conoce cómo se registran las entradas y salidas.'],
+              ['Configuración', 'Crea tu empresa y define la zona horaria y los datos de operación.'],
+              ['Colaboradores', 'Da de alta a tu personal y asigna los horarios correspondientes.'],
+              ['Conexión', 'Configura WhatsApp y confirma el canal antes de iniciar el uso real.'],
+              ['Acompañamiento', 'Consulta registros, revisa incidencias y organiza cada jornada desde el panel.'],
+            ].map(([title, text], index) => (
+              <li key={title}>
+                <span className="cd-onboarding-number" aria-hidden="true">{index + 1}</span>
+                <div>
+                  <h3>{title}</h3>
+                  <p>{text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
       <section id="para-tu-empresa" className="cd-section cd-wrap cd-operation">
         <div className="cd-section-head"><p className="cd-eyebrow">ASISTENCIA QUE SE ENTIENDE</p><h2>Un reloj checador por WhatsApp para tu operación.</h2><p>CHKDor ayuda a reunir los registros de asistencia en un mismo espacio. El personal utiliza WhatsApp para enviar sus movimientos y la administración consulta la información desde el panel web. Así, cada equipo puede organizar su jornada con un proceso conocido y una referencia común.</p></div>
         <div className="cd-operation-grid">
@@ -80,11 +106,37 @@ export default function LandingView() {
         </div>
         <p className="cd-operation-close">Empieza con un proceso claro para tu equipo y ajusta la configuración a tu operación. El objetivo es dedicar menos esfuerzo a reunir datos y contar con más claridad para revisar cada jornada.</p>
       </section>
-      <section id="preguntas" className="cd-faq cd-wrap"><div><p className="cd-eyebrow">TODO MÁS CLARO</p><h2>Buenas preguntas.{' '}<br/><span>Respuestas directas.</span></h2></div><div>{faqs.map(([q,a])=><details key={q}><summary>{q}<Plus size={19}/></summary><p>{a}</p></details>)}</div></section>
+      <section className="cd-scope cd-wrap" aria-labelledby="cd-scope-title">
+        <div className="cd-scope-card">
+          <div><p className="cd-eyebrow">EXPECTATIVAS CLARAS</p><h2 id="cd-scope-title">Lo que CHKDor no hace.</h2></div>
+          <div className="cd-scope-copy">
+            <p>No hace nómina, no timbra CFDI de nómina y no lleva reclutamiento. Para la mayoría de las empresas que nos eligen, eso ya lo lleva su contador.</p>
+            <p>Tampoco usa huella dactilar, reconocimiento facial ni ningún otro dato biométrico: la asistencia se registra por WhatsApp.</p>
+            <p>Si necesitas una suite completa de Recursos Humanos, preferimos decírtelo antes de que la pruebes.</p>
+            <h3>CHKDor sí te ayuda a:</h3>
+            <ul className="cd-scope-list">
+              <li>Registrar entradas, salidas y pausas por WhatsApp.</li>
+              <li>Organizar horarios y asignar turnos a tus colaboradores.</li>
+              <li>Consultar jornadas, horas trabajadas y registros pendientes.</li>
+              <li>Revisar incidencias y dar seguimiento a solicitudes de vacaciones.</li>
+              <li>Exportar reportes de asistencia por periodo y centro de trabajo.</li>
+            </ul>
+            <div className="cd-scope-nom">
+              <h3>¿Cómo puede apoyar CHKDor a la NOM-037-STPS-2023?</h3>
+              <p>La norma contempla horarios de trabajo y pausas. CHKDor te ayuda a organizar turnos, registrar entradas, salidas y pausas por WhatsApp, y consultar reportes de horas por persona y periodo. Estos registros pueden servir como apoyo para documentar y revisar la jornada de quienes trabajan a distancia.</p>
+              <p><strong>Importante:</strong> ese apoyo es parcial. CHKDor no gestiona la política de teletrabajo, el listado normativo de personas y equipos, la verificación de las condiciones de seguridad y salud del espacio de trabajo ni la capacitación anual. Tampoco administra el derecho a la desconexión o certifica el cumplimiento de la NOM.</p>
+              <p>La empresa debe atender y documentar esos requisitos, incluida la verificación que corresponda con su Comisión de Seguridad e Higiene.</p>
+              <a className="cd-text-link" href="https://sidof.segob.gob.mx/notas/5691672" target="_blank" rel="noopener noreferrer">Consulta la NOM oficial en el DOF<ArrowUpRight size={16}/></a>
+            </div>
+          </div>
+        </div>
+      </section>
+      <PricingSection href={href} signedIn={false} />
+      <section id="preguntas" className="cd-faq cd-wrap"><div><p className="cd-eyebrow">TODO MÁS CLARO</p><h2>Buenas preguntas.{' '}<br/><span>Respuestas directas.</span></h2><p className="cd-faq-contact">¿Tienes una duda sobre tu operación? <a href="mailto:jreyesdev11@gmail.com?subject=Consulta%20sobre%20CHKDor">Escríbenos <ArrowUpRight size={15}/></a></p></div><div>{faqs.map(([q,a])=><details key={q}><summary>{q}<Plus size={19}/></summary><p>{a}</p></details>)}</div></section>
       <section className="cd-final"><div className="cd-wrap"><p className="cd-eyebrow">CADA REGISTRO CUENTA. CADA PERSONA TAMBIÉN.</p><h2>Haz espacio para{' '}<br/><em>lo que sigue.</em></h2><p>Empieza a organizar la asistencia de tu empresa con CHKDor.</p><a className="cd-button cd-button-light" href={href}>{cta}<ArrowUpRight size={20}/></a></div><span className="cd-final-clock" aria-hidden="true"><Clock3/></span></section>
     </div>
   </main>
 
-  <div className="chkdor-landing"><footer className="cd-wrap cd-footer"><a className="cd-brand" href="#inicio">CHKDOR</a><p>Claridad en cada registro.</p><a href="/privacy/">Privacidad<ArrowUpRight size={14}/></a><small>© {new Date().getFullYear()} CHKDor</small></footer></div>
+  <div className="chkdor-landing"><footer className="cd-wrap cd-footer"><a className="cd-brand" href="#inicio">CHKDOR</a><p>Claridad en cada registro.</p><a href="/terms/">Términos<ArrowUpRight size={14}/></a><a href="/data-processing/">Datos para empresas<ArrowUpRight size={14}/></a><a href="/privacy/">Privacidad<ArrowUpRight size={14}/></a><small>© {new Date().getFullYear()} CHKDor</small></footer></div>
 </div>;
 }

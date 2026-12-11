@@ -6,7 +6,7 @@ export default {
     if (request.method !== 'POST') return Response.json({ error: 'Método no permitido.' }, { status: 405 });
     let input;
     try { input = await request.json(); } catch { return Response.json({ error: 'Solicitud inválida.' }, { status: 400 }); }
-    const { organizationId, action, plan, seats } = input;
+    const { organizationId, action, seats } = input ?? {};
     if (typeof organizationId !== 'string' || !['checkout', 'refresh', 'cancel'].includes(action)) return Response.json({ error: 'Solicitud inválida.' }, { status: 400 });
     const { data: member, error: memberError } = await ctx.supabase.from('organization_members').select('role').eq('organization_id', organizationId).eq('user_id', ctx.userClaims!.id).maybeSingle();
     if (memberError) return Response.json({ error: 'No se pudo verificar el acceso.' }, { status: 503 });
@@ -23,8 +23,8 @@ export default {
         requiredEnv('MERCADOPAGO_WEBHOOK_SECRET');
         const origin = new URL(requiredEnv('BILLING_APP_URL'));
         if (origin.protocol !== 'https:' || origin.pathname !== '/' || origin.username || origin.password || origin.search || origin.hash) throw new Error('BILLING_APP_URL debe ser el origen HTTPS del sitio.');
-        if (!['basico', 'empresa'].includes(plan) || !Number.isInteger(seats) || seats < 1 || seats > 100000 || (plan === 'basico' && seats > 25)) return Response.json({ error: 'Selecciona un paquete y cantidad válidos.' }, { status: 400 });
-        const { data: reservation, error } = await ctx.supabaseAdmin.rpc('reserve_billing_checkout', { target_org: organizationId, requested_plan: plan, requested_seats: seats });
+        if (!Number.isInteger(seats) || seats < 1 || seats > 100000) return Response.json({ error: 'Selecciona una cantidad válida de colaboradores.' }, { status: 400 });
+        const { data: reservation, error } = await ctx.supabaseAdmin.rpc('reserve_billing_checkout', { target_org: organizationId, requested_plan: 'empresa', requested_seats: seats });
         if (error) return Response.json({ error: error.message }, { status: 409 });
         const contract = reservation.subscription as Contract;
         if (!reservation.created) {
@@ -32,7 +32,7 @@ export default {
           return Response.json({ error: contract.status === 'creating' ? 'Hay una creación pendiente. Usa Actualizar estado para conciliarla.' : 'Ya tienes una suscripción. Cancélala antes de contratar otra.' }, { status: 409 });
         }
         const remote = await mp<MPSubscription>('/preapproval', 'POST', {
-          reason: `CHKDOOR ${plan === 'basico' ? 'Básico' : 'Empresa'} · ${seats} colaboradores`,
+          reason: `CHKDOOR · ${seats} colaboradores`,
           external_reference: contract.id, payer_email: ctx.userClaims!.email,
           auto_recurring: { frequency: 1, frequency_type: 'months', transaction_amount: Number(contract.monthly_amount), currency_id: 'MXN' },
           back_url: `${origin.origin}/login?billing=return`, status: 'pending',

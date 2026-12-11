@@ -121,6 +121,8 @@ export default {
     if (!await isValidMetaSignature(body, request.headers.get("x-hub-signature-256"))) {
       return json({ error: "Invalid Meta webhook signature." }, 401);
     }
+    const expectedPhoneNumberId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID")?.trim();
+    if (!expectedPhoneNumberId) return json({ error: "The configured WhatsApp sender is missing." }, 503);
 
     let payload: MetaWebhookPayload;
     try {
@@ -128,9 +130,6 @@ export default {
     } catch {
       return json({ error: "Invalid JSON." }, 400);
     }
-
-    const expectedPhoneNumberId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID")?.trim();
-    if (!expectedPhoneNumberId) return json({ error: "WhatsApp sender configuration is missing." }, 503);
 
     const messages: MetaWebhookMessage[] = [];
     let statusEvents = 0;

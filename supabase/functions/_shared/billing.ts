@@ -1,6 +1,6 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
-export type Contract = { id: string; organization_id: string; plan_id: string; seats: number; monthly_amount: number; provider_id: string | null; status: string; checkout_url: string | null };
+export type Contract = { id: string; organization_id: string; plan_id: string; seats: number; monthly_amount: number; provider_id: string | null; status: string; checkout_url: string | null; payment_method?: string };
 export type MPSubscription = { id: string; external_reference: string; status: string; init_point?: string; last_modified: string; auto_recurring: { transaction_amount: number; currency_id: string; frequency: number; frequency_type: string } };
 export type Invoice = { id: number; preapproval_id: string; debit_date: string; payment?: { id: number; status: string } };
 export type Payment = { id: number; status: string; transaction_amount: number; transaction_amount_refunded?: number; currency_id: string; date_last_updated: string; date_approved?: string };

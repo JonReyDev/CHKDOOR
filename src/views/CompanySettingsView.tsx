@@ -1,16 +1,29 @@
 import PremiumGate from "@/components/PremiumGate";
 import BillingPanel from "@/components/BillingPanel";
 import RegistrationSummary from "@/components/RegistrationSummary";
-import { useEffect, useState } from "react";
-import { Building2, Save, MapPin } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { Building2, Save, MapPin, Plus } from "lucide-react";
 import CompanyAudit from "@/views/CompanyAudit";
-import WorkerAccountSettings from "@/views/WorkerAccountSettings";
 import WhatsAppSetupView from "@/views/WhatsAppSetupView";
 import { supabase } from "@/lib/supabase";
+
+type WorkCenter = { id: string; organization_id: string; name: string; address: string; active: boolean };
 
 export default function CompanySettingsView({ organizationId, organizationName, onOrganizationUpdated, archived, onLifecycleChanged }: { archived: boolean; onLifecycleChanged: (action: "archive" | "restore" | "delete") => void; organizationId: string; organizationName: string; onOrganizationUpdated: (organization: { id: string; name: string; time_zone: string }) => void }) {
   const [companyName, setCompanyName] = useState(organizationName);
   const [timeZone, setTimeZone] = useState("America/Mexico_City");
+  const [legalName, setLegalName] = useState("");
+  const [rfc, setRfc] = useState("");
+  const [imssEmployerRegistration, setImssEmployerRegistration] = useState("");
+  const [workCenters, setWorkCenters] = useState<WorkCenter[]>([]);
+  const [reportEmail, setReportEmail] = useState("");
+  const [reportSendHour, setReportSendHour] = useState(18);
+  const [reportEmailEnabled, setReportEmailEnabled] = useState(false);
+  const [reportEmailBusy, setReportEmailBusy] = useState(false);
+  const [reportEmailSaved, setReportEmailSaved] = useState(false);
+  const [newCenterName, setNewCenterName] = useState("");
+  const [newCenterAddress, setNewCenterAddress] = useState("");
+  const [centerSaving, setCenterSaving] = useState(false);
   const [companySaving, setCompanySaving] = useState(false);
   const [companySaved, setCompanySaved] = useState(false);
   const [owner, setOwner] = useState(false);
@@ -23,13 +36,32 @@ export default function CompanySettingsView({ organizationId, organizationName, 
 
   useEffect(() => {
     let cancelled = false;
-    void supabase.from("organizations").select("name,time_zone,created_by").eq("id", organizationId).single().then(({ data, error: queryError }) => {
+    void Promise.all([
+      supabase.from("organizations").select("name,time_zone,created_by,legal_name,rfc,imss_employer_registration").eq("id", organizationId).single(),
+      supabase.from("work_centers").select("id,organization_id,name,address,active").eq("organization_id", organizationId).order("name"),
+      supabase.from("daily_report_email_settings").select("recipient_email,send_hour,enabled").eq("organization_id", organizationId).maybeSingle(),
+    ]).then(async ([company, centers, reportEmailSettings]) => {
       if (cancelled) return;
-      if (queryError) setError(queryError.message);
-      else if (data) { setCompanyName(data.name); setTimeZone(data.time_zone); void supabase.auth.getUser().then(({ data: auth }) => { if (!cancelled) setOwner(auth.user?.id === data.created_by); }); }
-    });
-
-  return () => { cancelled = true; };
+      if (company.error) setError(company.error.message);
+      else if (company.data) {
+        setCompanyName(company.data.name);
+        setTimeZone(company.data.time_zone);
+        setLegalName(company.data.legal_name ?? "");
+        setRfc(company.data.rfc ?? "");
+        setImssEmployerRegistration(company.data.imss_employer_registration ?? "");
+        const { data: auth } = await supabase.auth.getUser();
+        if (!cancelled) setOwner(auth.user?.id === company.data.created_by);
+      }
+      if (centers.error) setError(centers.error.message);
+      else setWorkCenters(centers.data ?? []);
+      if (reportEmailSettings.error) setError(reportEmailSettings.error.message);
+      else if (reportEmailSettings.data) {
+        setReportEmail(reportEmailSettings.data.recipient_email);
+        setReportSendHour(reportEmailSettings.data.send_hour);
+        setReportEmailEnabled(reportEmailSettings.data.enabled);
+      }
+    }).catch((cause) => { if (!cancelled) setError(cause instanceof Error ? cause.message : "No se pudo cargar la configuración."); });
+    return () => { cancelled = true; };
   }, [organizationId]);
 
   async function manageCompany() {
@@ -45,24 +77,91 @@ export default function CompanySettingsView({ organizationId, organizationName, 
 
   async function saveCompany() {
     setCompanySaving(true); setCompanySaved(false); setError("");
-    const { data, error: saveError } = await supabase.from("organizations").update({ name: companyName.trim(), time_zone: timeZone, updated_at: new Date().toISOString() }).eq("id", organizationId).select("id,name,time_zone").single();
+    const { data, error: saveError } = await supabase.from("organizations").update({
+      name: companyName.trim(), time_zone: timeZone, legal_name: legalName.trim(),
+      rfc: rfc.trim().toUpperCase(), imss_employer_registration: imssEmployerRegistration.trim(),
+      updated_at: new Date().toISOString(),
+    }).eq("id", organizationId).select("id,name,time_zone").single();
     if (saveError) setError(saveError.message); else if (data) { onOrganizationUpdated(data); setCompanySaved(true); }
     setCompanySaving(false);
+  }
+
+  async function saveWorkCenter(center: Pick<WorkCenter, "id" | "name" | "address"> | null) {
+    const name = (center?.name ?? newCenterName).trim();
+    const address = (center?.address ?? newCenterAddress).trim();
+    if (!name || !address) { setError("Indica el nombre y domicilio completo del centro de trabajo."); return; }
+    setCenterSaving(true); setError("");
+    const result = center
+      ? await supabase.from("work_centers").update({ name, address, updated_at: new Date().toISOString() }).eq("id", center.id).eq("organization_id", organizationId).select("id,organization_id,name,address,active").single()
+      : await supabase.from("work_centers").insert({ organization_id: organizationId, name, address }).select("id,organization_id,name,address,active").single();
+    if (result.error) setError(result.error.code === "23505" ? "Ya existe un centro con ese nombre en esta empresa." : result.error.message);
+    else if (result.data) {
+      setWorkCenters((current) => [...current.filter((item) => item.id !== result.data.id), result.data].sort((a, b) => a.name.localeCompare(b.name, "es-MX")));
+      setNewCenterName(""); setNewCenterAddress("");
+    }
+    setCenterSaving(false);
+  }
+
+  async function saveReportEmailSettings(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setReportEmailBusy(true); setReportEmailSaved(false); setError("");
+    try {
+      const { data: auth, error: authError } = await supabase.auth.getUser();
+      if (authError || !auth.user) throw new Error("Inicia sesión de nuevo para guardar la configuración.");
+      const { error: saveError } = await supabase.from("daily_report_email_settings").upsert({
+        organization_id: organizationId, recipient_email: reportEmail.trim(), send_hour: reportSendHour,
+        enabled: reportEmailEnabled, updated_by: auth.user.id, updated_at: new Date().toISOString(),
+      }, { onConflict: "organization_id" });
+      if (saveError) throw new Error(saveError.message);
+      setReportEmailSaved(true);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "No se pudo guardar el correo diario."); }
+    finally { setReportEmailBusy(false); }
   }
 
   return (
     <div className="max-w-4xl space-y-6">
       <header>
         <h1 className="mt-1 text-2xl font-bold text-gray-900">Configuración</h1>
-        <p className="mt-1 max-w-2xl text-sm leading-6 text-gray-500">Gestiona el nombre y la zona horaria de {organizationName}.</p>
+        <p className="mt-1 max-w-2xl text-sm leading-6 text-gray-500">Gestiona los datos de la empresa y sus centros de trabajo para generar registros de asistencia por ubicación.</p>
       </header>
 
       <RegistrationSummary organizationId={organizationId} />
       <BillingPanel organizationId={organizationId} owner={owner} />
       <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
-        <div className="mb-5 flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-blue-700"><Building2 className="h-5 w-5" /></span><div><h2 className="font-semibold text-gray-900">Datos de la empresa</h2><p className="text-xs text-gray-500">Nombre y zona horaria de la operación</p></div></div>
-        <div className="grid gap-4 sm:grid-cols-2"><label className="block text-xs font-medium text-gray-600">Nombre de la empresa<input maxLength={120} value={companyName} onChange={(event) => { setCompanyName(event.target.value); setCompanySaved(false); }} className="mt-1.5 block w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm text-gray-900" /></label><label className="block text-xs font-medium text-gray-600"><span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" />Zona horaria</span><select value={timeZone} onChange={(event) => { setTimeZone(event.target.value); setCompanySaved(false); }} className="mt-1.5 block w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-900"><option value="America/Mexico_City">Ciudad de México</option><option value="America/Monterrey">Monterrey</option><option value="America/Tijuana">Tijuana</option><option value="America/Cancun">Cancún</option><option value="America/Merida">Mérida</option></select></label></div>
+        <h2 className="font-semibold text-gray-900">Resumen diario por correo</h2>
+        <p className="mt-1 text-sm text-gray-500">Envía asistencia, horas registradas, incidencias y jornadas incompletas al cierre del día, según la zona horaria de la empresa.</p>
+        <form onSubmit={(event) => void saveReportEmailSettings(event)} className="mt-4 flex flex-wrap items-end gap-4">
+          <label className="min-w-64 flex-1 text-xs font-medium text-gray-600">Correo destinatario<input required type="email" maxLength={254} value={reportEmail} onChange={(event) => { setReportEmail(event.target.value); setReportEmailSaved(false); }} className="mt-1.5 block w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm text-gray-900" /></label>
+          <label className="text-xs font-medium text-gray-600">Hora local<select value={reportSendHour} onChange={(event) => { setReportSendHour(Number(event.target.value)); setReportEmailSaved(false); }} className="mt-1.5 block rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm text-gray-900">{Array.from({ length: 24 }, (_, hour) => <option key={hour} value={hour}>{String(hour).padStart(2, "0")}:00</option>)}</select></label>
+          <label className="flex items-center gap-2 pb-2 text-sm text-gray-700"><input type="checkbox" checked={reportEmailEnabled} onChange={(event) => { setReportEmailEnabled(event.target.checked); setReportEmailSaved(false); }} />Activar envío diario</label>
+          <button disabled={reportEmailBusy || !reportEmail.trim()} className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{reportEmailBusy ? "Guardando…" : "Guardar configuración"}</button>
+          {reportEmailSaved && <span role="status" className="text-sm font-medium text-emerald-700">Configuración guardada.</span>}
+        </form>
+      </section>
+      <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
+        <div className="mb-5 flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-blue-700"><Building2 className="h-5 w-5" /></span><div><h2 className="font-semibold text-gray-900">Datos del patrón</h2><p className="text-xs text-gray-500">Se incluirán en el encabezado del registro de asistencia</p></div></div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-xs font-medium text-gray-600">Nombre comercial<input maxLength={120} value={companyName} onChange={(event) => { setCompanyName(event.target.value); setCompanySaved(false); }} className="mt-1.5 block w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm text-gray-900" /></label>
+          <label className="block text-xs font-medium text-gray-600">Razón social<input maxLength={180} value={legalName} onChange={(event) => { setLegalName(event.target.value); setCompanySaved(false); }} className="mt-1.5 block w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm text-gray-900" /></label>
+          <label className="block text-xs font-medium text-gray-600">RFC del patrón<input maxLength={13} autoCapitalize="characters" value={rfc} onChange={(event) => { setRfc(event.target.value.toUpperCase()); setCompanySaved(false); }} className="mt-1.5 block w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm text-gray-900" /></label>
+          <label className="block text-xs font-medium text-gray-600">Registro patronal ante el IMSS<input maxLength={30} value={imssEmployerRegistration} onChange={(event) => { setImssEmployerRegistration(event.target.value); setCompanySaved(false); }} className="mt-1.5 block w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm text-gray-900" /></label>
+          <label className="block text-xs font-medium text-gray-600"><span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" />Zona horaria</span><select value={timeZone} onChange={(event) => { setTimeZone(event.target.value); setCompanySaved(false); }} className="mt-1.5 block w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-900"><option value="America/Mexico_City">Ciudad de México</option><option value="America/Monterrey">Monterrey</option><option value="America/Tijuana">Tijuana</option><option value="America/Cancun">Cancún</option><option value="America/Merida">Mérida</option></select></label>
+        </div>
         <button type="button" onClick={() => void saveCompany()} disabled={companySaving || !companyName.trim()} className="mt-4 inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"><Save className="h-4 w-4" />{companySaving ? "Guardando…" : companySaved ? "Empresa guardada" : "Guardar empresa"}</button>
+      </section>
+
+      <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
+        <div className="mb-5 flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-teal-50 text-teal-700"><MapPin className="h-5 w-5" /></span><div><h2 className="font-semibold text-gray-900">Centros de trabajo</h2><p className="text-xs text-gray-500">Cada registro exportado corresponde a un solo centro.</p></div></div>
+        <div className="space-y-4">
+          {workCenters.map((center) => <CenterEditor key={center.id} center={center} saving={centerSaving} onSave={(updated) => void saveWorkCenter(updated)} />)}
+          <div className="rounded-xl border border-dashed border-gray-300 p-4">
+            <h3 className="text-sm font-semibold text-gray-800">Agregar centro</h3>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-medium text-gray-600">Nombre del centro<input maxLength={120} value={newCenterName} onChange={(event) => setNewCenterName(event.target.value)} className="mt-1.5 block w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm" /></label>
+              <label className="text-xs font-medium text-gray-600 sm:col-span-2">Domicilio completo<textarea maxLength={500} rows={2} value={newCenterAddress} onChange={(event) => setNewCenterAddress(event.target.value)} className="mt-1.5 block w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm" /></label>
+            </div>
+            <button type="button" onClick={() => void saveWorkCenter(null)} disabled={centerSaving || !newCenterName.trim() || !newCenterAddress.trim()} className="mt-3 inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"><Plus className="h-4 w-4" />Agregar centro de trabajo</button>
+          </div>
+        </div>
       </section>
 
       {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
@@ -80,11 +179,30 @@ export default function CompanySettingsView({ organizationId, organizationName, 
         </div>}
       </section>}
       <PremiumGate organizationId={organizationId} onConfigure={() => window.scrollTo({ top: 0, behavior: "smooth" })}><CompanyAudit organizationId={organizationId} /></PremiumGate>
-      <WorkerAccountSettings organizationId={organizationId} />
       <details className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
         <summary className="cursor-pointer font-semibold text-gray-900">Conexión con WhatsApp</summary>
         <div className="mt-5"><WhatsAppSetupView key={organizationId} organizationId={organizationId} /></div>
       </details>
     </div>
   );
+}
+
+function CenterEditor({ center, saving, onSave }: {
+  center: WorkCenter;
+  saving: boolean;
+  onSave: (center: Pick<WorkCenter, "id" | "name" | "address">) => void;
+}) {
+  const [name, setName] = useState(center.name);
+  const [address, setAddress] = useState(center.address);
+
+  useEffect(() => { setName(center.name); setAddress(center.address); }, [center]);
+
+  return <div className="rounded-xl border border-gray-200 p-4">
+    <h3 className="text-sm font-semibold text-gray-800">{center.name}</h3>
+    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <label className="text-xs font-medium text-gray-600">Nombre del centro<input maxLength={120} value={name} onChange={(event) => setName(event.target.value)} className="mt-1.5 block w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm" /></label>
+      <label className="text-xs font-medium text-gray-600 sm:col-span-2">Domicilio completo<textarea maxLength={500} rows={2} value={address} onChange={(event) => setAddress(event.target.value)} className="mt-1.5 block w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm" /></label>
+    </div>
+    <button type="button" onClick={() => onSave({ id: center.id, name, address })} disabled={saving || !name.trim() || !address.trim() || (name === center.name && address === center.address)} className="mt-3 inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2 text-sm font-medium disabled:opacity-50"><Save className="h-4 w-4" />Guardar cambios</button>
+  </div>;
 }

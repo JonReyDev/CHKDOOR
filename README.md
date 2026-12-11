@@ -73,7 +73,7 @@ El lint de la raíz se limita al proyecto CHKDOOR: excluye los proyectos indepen
 
 ## Suscripciones y verificación del lanzamiento
 
-Consulta [Cobros manuales por SPEI](docs/COBROS-MANUALES-SPEI.md) para solicitudes de suscripción, autorización, datos bancarios y confirmación manual del pago. `launch-readiness` comprueba la configuración sin enviar mensajes ni cobrar. Mercado Pago queda desactivado para nuevas contrataciones.
+Las suscripciones nuevas usan checkout recurrente de Mercado Pago. Consulta [Configuración y despliegue de cobros](docs/COBROS-MERCADOPAGO.md). Los registros SPEI históricos se conservan para conciliación.
 
 ## Administrador de plataforma
 

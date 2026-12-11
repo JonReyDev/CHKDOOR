@@ -2,11 +2,11 @@
 -- Creates only transaction-local fixtures; no real employee data is touched.
 do $$
 declare
-  admin_id uuid:=gen_random_uuid(); worker_id uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid();
+  admin_id uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid();
   org uuid:=gen_random_uuid(); emp uuid:=gen_random_uuid(); first_in uuid; last_out uuid; correction uuid; bundle jsonb; old_hash text; revision text;
 begin
   insert into auth.users(id,email,email_confirmed_at) values
-    (admin_id,admin_id||'@test.invalid',now()),(worker_id,worker_id||'@test.invalid',now()),(outsider,outsider||'@test.invalid',now());
+    (admin_id,admin_id||'@test.invalid',now()),(outsider,outsider||'@test.invalid',now());
   insert into public.organizations(id,name,created_by,time_zone) values(org,'Rollback integrity test',admin_id,'America/Mexico_City');
   update public.billing_accounts set legacy_exempt=true; -- Regression fixtures retain pre-billing access.
   insert into public.organization_members(organization_id,user_id,role) values(org,admin_id,'owner');
@@ -37,22 +37,22 @@ begin
     insert into public.employee_schedule_assignments(organization_id,employee_id,schedule_name,starts_on) values(org,emp,'A','2026-10-10');
     raise exception 'TEST FAILED: overlapping assignment';
   exception when raise_exception then if sqlerrm like 'TEST FAILED:%' then raise; end if; end;
-  perform public.link_worker_account(emp,worker_id||'@test.invalid');
   bundle:=public.journey_bundle(emp,'2026-10-19'); old_hash:=bundle->>'fingerprint';
-  begin
-    perform public.review_my_journey(emp,'2026-10-19',old_hash,'accepted','');
-    raise exception 'TEST FAILED: admin accepted on behalf of worker';
-  exception when raise_exception then if sqlerrm like 'TEST FAILED:%' then raise; end if; end;
+  if old_hash is null then raise exception 'TEST FAILED: administrator could not review journey bundle'; end if;
+  if to_regclass('public.worker_accounts') is not null
+    or to_regprocedure('public.link_worker_account(uuid,text)') is not null
+    or to_regprocedure('public.my_worker_profiles()') is not null
+    or to_regprocedure('public.review_my_journey(uuid,date,text,text,text)') is not null then
+    raise exception 'TEST FAILED: worker access objects remain enabled';
+  end if;
+  if exists(select 1 from pg_policies where schemaname='public' and tablename='journey_reviews'
+      and policyname='journey_reviews_read' and qual ilike '%worker_user_id%') then
+    raise exception 'TEST FAILED: worker review read policy remains enabled';
+  end if;
   perform set_config('request.jwt.claim.sub',outsider::text,true);
   begin
     perform public.journey_bundle(emp,'2026-10-19');
-    raise exception 'TEST FAILED: outsider read worker data';
-  exception when raise_exception then if sqlerrm like 'TEST FAILED:%' then raise; end if; end;
-  perform set_config('request.jwt.claim.sub',worker_id::text,true);
-  perform public.review_my_journey(emp,'2026-10-19',old_hash,'accepted','Datos correctos');
-  begin
-    update public.journey_reviews set note='tampered' where employee_id=emp;
-    raise exception 'TEST FAILED: worker review was mutable';
+    raise exception 'TEST FAILED: outsider read company data';
   exception when raise_exception then if sqlerrm like 'TEST FAILED:%' then raise; end if; end;
   perform set_config('request.jwt.claim.sub',admin_id::text,true);
   revision := public.journey_revision(org);
@@ -64,29 +64,19 @@ begin
   insert into public.clock_entries(organization_id,employee_id,type,timestamp,source,correction_note,correction_of_entry_id)
     values(org,emp,'out','2026-10-19T18:00:00-06:00','manual','Exit correction',last_out);
   if exists(select 1 from public.overtime_approvals where employee_id=emp) then raise exception 'TEST FAILED: approval not invalidated after correction'; end if;
-  perform set_config('request.jwt.claim.sub',worker_id::text,true);
-  begin
-    perform public.review_my_journey(emp,'2026-10-19',old_hash,'disputed','Different time');
-    raise exception 'TEST FAILED: stale fingerprint accepted';
-  exception when raise_exception then if sqlerrm like 'TEST FAILED:%' then raise; end if; end;
-  bundle:=public.journey_bundle(emp,'2026-10-19');
-  perform public.review_my_journey(emp,'2026-10-19',bundle->>'fingerprint','disputed','Revisar salida');
-  if (select count(*) from public.journey_reviews where employee_id=emp)<>2 then raise exception 'TEST FAILED: previous response not preserved'; end if;
-  -- An open shift cannot be accepted even through direct RPC calls.
-  perform set_config('request.jwt.claim.sub',admin_id::text,true);
+  -- Journey bundle and reviews are now restricted to organization admins.
   insert into public.clock_entries(organization_id,employee_id,type,timestamp,source,correction_note) values(org,emp,'in','2026-10-20T08:00:00-06:00','manual','Open shift test');
-  perform set_config('request.jwt.claim.sub',worker_id::text,true);
-  bundle:=public.journey_bundle(emp,'2026-10-20');
+  perform set_config('request.jwt.claim.sub',outsider::text,true);
   begin
-    perform public.review_my_journey(emp,'2026-10-20',bundle->>'fingerprint','accepted','');
-    raise exception 'TEST FAILED: open shift accepted';
+    perform public.journey_bundle(emp,'2026-10-20');
+    raise exception 'TEST FAILED: non-member accessed journey bundle';
   exception when raise_exception then if sqlerrm like 'TEST FAILED:%' then raise; end if; end;
-  -- Real RLS role: workers cannot read raw attendance or audit data directly.
+  -- Real RLS role: non-members cannot read company attendance or audit data.
   execute 'set local role authenticated';
   if exists(select 1 from public.clock_entries where employee_id=emp) then raise exception 'TEST FAILED: worker raw RLS leak'; end if;
   if exists(select 1 from public.journey_audit where organization_id=org) then raise exception 'TEST FAILED: worker audit RLS leak'; end if;
-  if jsonb_array_length(public.my_worker_profiles())<>1 then raise exception 'TEST FAILED: own profile inaccessible'; end if;
+  if exists(select 1 from public.journey_reviews where employee_id=emp) then raise exception 'TEST FAILED: non-member review RLS leak'; end if;
   execute 'reset role';
   perform set_config('request.jwt.claim.sub','',true);
 end $$;
-select 'integrity, correction, authorization, pause/shift lifecycle, fingerprints and RLS assertions passed' as result;
+select 'integrity, correction, admin authorization, overtime and worker access revocation assertions passed' as result;

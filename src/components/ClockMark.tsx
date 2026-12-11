@@ -3,13 +3,15 @@ import { animate } from 'animejs';
 import { clockAngles, nearestClockAngle } from '@/lib/clock';
 
 type Props = { mode?: 'static' | 'intro' | 'live'; timeZone?: string; now?: Date; className?: string };
-const REST = { hour: 310, minute: 50 };
+type HandAngles = { hour: number; minute: number; second: number };
+const REST: HandAngles = { hour: 310, minute: 50, second: 0 };
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 /** Native vector master: fixed monogram and independently pivoted orange hands. */
 export default function ClockMark({ mode = 'static', timeZone = 'America/Mexico_City', now, className = '' }: Props) {
   const hour = useRef<SVGGElement>(null);
   const minute = useRef<SVGGElement>(null);
+  const second = useRef<SVGGElement>(null);
   const current = useRef({ ...REST });
   const previousZone = useRef('');
   const [tick, setTick] = useState(() => new Date());
@@ -19,6 +21,7 @@ export default function ClockMark({ mode = 'static', timeZone = 'America/Mexico_
   const paint = () => {
     hour.current?.setAttribute('transform', `rotate(${current.current.hour} 250 250)`);
     minute.current?.setAttribute('transform', `rotate(${current.current.minute} 250 250)`);
+    second.current?.setAttribute('transform', `rotate(${current.current.second} 250 250)`);
   };
 
   useEffect(() => {
@@ -35,7 +38,7 @@ export default function ClockMark({ mode = 'static', timeZone = 'America/Mexico_
       if (mode === 'static') { current.current = { ...REST }; paint(); }
       return;
     }
-    const target = clockAngles(new Date(timestamp), timeZone);
+    const target = { ...clockAngles(new Date(timestamp), timeZone), second: new Date(timestamp).getSeconds() * 6 };
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (previousZone.current !== timeZone || reduced.matches) {
       previousZone.current = timeZone;
@@ -46,6 +49,7 @@ export default function ClockMark({ mode = 'static', timeZone = 'America/Mexico_
     const movement = animate(current.current, {
       hour: nearestClockAngle(current.current.hour, target.hour),
       minute: nearestClockAngle(current.current.minute, target.minute),
+      second: nearestClockAngle(current.current.second, target.second),
       duration: 220, ease: 'out(2)', onUpdate: paint,
     });
     const settle = () => {
@@ -69,7 +73,7 @@ export default function ClockMark({ mode = 'static', timeZone = 'America/Mexico_
       if (reduced.matches) { settle(); return; }
       if (started) return;
       started = true;
-      current.current = { hour: REST.hour - 360, minute: REST.minute - 720 };
+      current.current = { hour: REST.hour - 360, minute: REST.minute - 720, second: REST.second };
       paint();
       movement = animate(current.current, { hour: REST.hour, minute: REST.minute, duration: 1650, delay: 250, ease: 'out(4)', onUpdate: paint, onComplete: settle });
     };
@@ -88,6 +92,7 @@ export default function ClockMark({ mode = 'static', timeZone = 'America/Mexico_
     <path d="M250 105 V396 M178 165 V346 M178 250 H250 M250 250 L346 355" stroke="#18359A" strokeWidth="13"/>
     <g ref={hour} data-hand="hour" transform={`rotate(${REST.hour} 250 250)`}><path d="M243 259 V158 H238 L250 135 L262 158 H257 V259 Z" fill="#CC531B" stroke="#F5F7FC" strokeWidth="2.5" strokeLinejoin="round"/></g>
     <g ref={minute} data-hand="minute" transform={`rotate(${REST.minute} 250 250)`}><path d="M243 260 V115 H238 L250 90 L262 115 H257 V260 Z" fill="#CC531B" stroke="#F5F7FC" strokeWidth="2.5" strokeLinejoin="round"/></g>
+    <g ref={second} data-hand="second" transform={`rotate(${REST.second} 250 250)`}><path d="M248 270 L246 115 Q250 104 254 115 L252 270 Z" fill="#A8C61F" stroke="#18359A" strokeWidth="2" strokeLinejoin="round"/><circle cx="250" cy="112" r="7" fill="#A8C61F" stroke="#18359A" strokeWidth="2"/></g>
     <circle cx="250" cy="250" r="17" fill="#A8C61F"/>
   </svg>;
 }

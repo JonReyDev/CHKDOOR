@@ -1,10 +1,20 @@
-name: Cobros manuales SPEI
+name: Conciliar suscripciones Mercado Pago
 on:
   workflow_dispatch:
 permissions: {}
 jobs:
-  manual-billing:
+  reconcile-mercadopago:
     runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
     steps:
-      - name: Informar operación manual
-        run: echo 'Los pagos SPEI se verifican en banco y se confirman desde Administración de la plataforma. No se realizan cobros automáticos.'
+      - name: Consultar autorizaciones y pagos recientes
+        shell: bash
+        run: |
+          test -n "$SUPABASE_URL" && test -n "$SUPABASE_SECRET_KEY"
+          curl --fail-with-body --silent --show-error --max-time 40 \
+            --request POST "$SUPABASE_URL/functions/v1/billing-maintenance" \
+            --header "apikey: $SUPABASE_SECRET_KEY" \
+            --header 'Content-Type: application/json' --data '{}'
