@@ -15,7 +15,9 @@ export default function HeroClockShowcase() {
   return <div className="hero-clock-showcase" aria-label={`Reloj analógico y digital. Hora de Ciudad de México: ${time}`}>
     <div className="hero-clock-analog">
       <span className="hero-clock-label">CHKDOR · RELOJ CHECADOR</span>
-      <ClockMark mode="live" now={now} timeZone="America/Mexico_City" className="hero-clock-face" />
+      <div className="hero-clock-dial">
+        <ClockMark mode="live" now={now} timeZone="America/Mexico_City" className="hero-clock-face" />
+      </div>
       <span className="hero-clock-city">CIUDAD DE MÉXICO</span>
     </div>
     <div className="hero-clock-digital" aria-live="off">
