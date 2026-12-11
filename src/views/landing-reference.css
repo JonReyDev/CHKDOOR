@@ -1,13 +1,13 @@
 
     .reference-landing {
-      --blue: #153393;
-      --deep: #101D3D;
-      --steel: #245E8C;
-      --orange: #CF5417;
-      --paper: #F4F6FA;
+      --blue: #45A6CF;
+      --deep: #090A0C;
+      --steel: #1C5482;
+      --orange: #C50049;
+      --paper: #F5F7F6;
       --white: #FFFFFF;
-      --muted: #495872;
-      --line: #CBD5E5;
+      --muted: #465E67;
+      --line: #DBE3E5;
       --body: Inter, Arial, sans-serif;
       --display: "Barlow Condensed", "DIN Condensed", "Arial Narrow", Arial, sans-serif;
       --section-space: clamp(72px, 8vw, 110px);

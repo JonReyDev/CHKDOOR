@@ -318,10 +318,10 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
 
       {loadError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">No se pudo cargar el equipo: {loadError}</div>}
 
-      <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm shadow-[#18359A]/[.03]">
+      <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm shadow-[#1c5482]/[.03]">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-100 px-5 py-4"><div><h2 className="font-semibold text-gray-900">Directorio</h2><p className="mt-0.5 text-xs text-gray-500">{loading ? "Cargando colaboradores…" : `${filtered.length} ${filtered.length === 1 ? "persona" : "personas"} en la vista`}</p></div>
-          <div className="flex flex-wrap items-center gap-2"><label className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" /><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Nombre, puesto o teléfono" className="w-64 max-w-full rounded-xl border border-gray-200 bg-[#f9faff] py-2.5 pl-9 pr-3 text-sm text-gray-900 placeholder-gray-400 outline-none transition focus:border-[#275F98] focus:ring-2 focus:ring-[#275F98]/10" /></label>
-            <label className="flex items-center gap-2 rounded-xl border border-gray-200 px-3 py-2.5 text-sm text-gray-600"><SlidersHorizontal className="h-4 w-4 text-[#275F98]" /><span className="sr-only">Filtrar por estado</span><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)} className="bg-transparent outline-none"><option value="todos">Todo el equipo</option><option value="activos">Activos</option><option value="inactivos">Inactivos</option></select></label>
+          <div className="flex flex-wrap items-center gap-2"><label className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" /><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Nombre, puesto o teléfono" className="w-64 max-w-full rounded-xl border border-gray-200 bg-[#f5f7f6] py-2.5 pl-9 pr-3 text-sm text-gray-900 placeholder-gray-400 outline-none transition focus:border-[#1c5482] focus:ring-2 focus:ring-[#1c5482]/10" /></label>
+            <label className="flex items-center gap-2 rounded-xl border border-gray-200 px-3 py-2.5 text-sm text-gray-600"><SlidersHorizontal className="h-4 w-4 text-[#1c5482]" /><span className="sr-only">Filtrar por estado</span><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)} className="bg-transparent outline-none"><option value="todos">Todo el equipo</option><option value="activos">Activos</option><option value="inactivos">Inactivos</option></select></label>
           </div>
         </div>
 
@@ -332,7 +332,7 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#eef2ff]">
-              <Users className="h-6 w-6 text-[#275F98]" />
+              <Users className="h-6 w-6 text-[#1c5482]" />
             </div>
             <p className="text-sm font-medium text-gray-900">{employees.length === 0 ? "No hay empleados" : "Sin resultados"}</p>
             <p className="text-xs text-gray-500 mt-1">
