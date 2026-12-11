@@ -5,7 +5,7 @@ import LiveClock from "@/components/LiveClock";
 import PlanMenuCard from "@/components/PlanMenuCard";
 import { lazy, Suspense, useEffect, useState } from "react";
 import {
-  LayoutDashboard, Users, Clock, FileText, Building2,
+  LayoutDashboard, Users, Clock, FileText, Building2, CalendarDays,
   Menu, X, LogOut, Plus, AlertTriangle, Settings,
 } from "lucide-react";
 const PlatformAdminView = lazy(() => import("@/views/PlatformAdminView"));
@@ -13,6 +13,7 @@ const DashboardView = lazy(() => import("@/views/DashboardView"));
 const EmployeesView = lazy(() => import("@/views/EmployeesView"));
 const RecordsView = lazy(() => import("@/views/RecordsView"));
 const IncidentsView = lazy(() => import("@/views/IncidentsView"));
+const AbsencesView = lazy(() => import("@/views/AbsencesView"));
 const ReportsView = lazy(() => import("@/views/ReportsView"));
 const SchedulesView = lazy(() => import("@/views/SchedulesView"));
 const CompanySettingsView = lazy(() => import("@/views/CompanySettingsView"));
@@ -22,11 +23,12 @@ import LandingView from "@/views/LandingView";
 import OrganizationSetupView, { type Organization } from "@/views/OrganizationSetupView";
 import { hasSupabaseClientConfig, supabase } from "@/lib/supabase";
 
-type Tab = "dashboard" | "attendance" | "employees" | "schedules" | "incidents" | "overtime" | "reports" | "audit" | "company";
+type Tab = "dashboard" | "attendance" | "employees" | "schedules" | "incidents" | "absences" | "overtime" | "reports" | "audit" | "company";
 
 const navItems: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "dashboard", label: "Resumen", icon: LayoutDashboard },
   { id: "attendance", label: "Registros", icon: FileText },
+  { id: "absences", label: "Ausencias", icon: CalendarDays },
   { id: "incidents", label: "Incidencias", icon: AlertTriangle },
   { id: "schedules", label: "Horarios", icon: Clock },
   { id: "overtime", label: "Horas extras", icon: Clock },
@@ -146,6 +148,7 @@ function App() {
       case "employees": return <EmployeesView key={organizationId} organizationId={organizationId} />;
       case "schedules": return <SchedulesView timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} key={organizationId} organizationId={organizationId} />;
       case "incidents": return premium(<IncidentsView key={organizationId} organizationId={organizationId} timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />);
+      case "absences": return premium(<AbsencesView key={organizationId} organizationId={organizationId} timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />);
       case "overtime": return premium(<ReportsView timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} key={organizationId} organizationId={organizationId} overtimeOnly />);
       case "reports": return premium(<ReportsView timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} key={organizationId} organizationId={organizationId} />);
       case "audit": return premium(<CompanyAudit key={organizationId} organizationId={organizationId} />);
