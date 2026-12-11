@@ -25,7 +25,7 @@ begin
  exception when raise_exception then if sqlerrm like 'TEST FAILED:%' then raise; end if; end;
  execute 'set local role authenticated';
  begin perform public.platform_review_spei_request(req,true); raise exception 'TEST FAILED: owner approved request'; exception when insufficient_privilege then null; end;
- begin perform public.platform_record_spei_payment(org,'empresa',2,90,'SPEI-000001'); raise exception 'TEST FAILED: owner confirmed payment'; exception when insufficient_privilege then null; end;
+ begin perform public.platform_record_spei_payment(org,'empresa',2,249,'SPEI-000001'); raise exception 'TEST FAILED: owner confirmed payment'; exception when insufficient_privilege then null; end;
  begin insert into public.billing_spei_settings(id,bank,beneficiary,clabe) values(true,'Otro banco','Otra persona','012345678901234567'); raise exception 'TEST FAILED: owner edited account'; exception when insufficient_privilege then null; end;
  execute 'reset role';
  perform set_config('request.jwt.claim.sub',stranger::text,true);
@@ -35,7 +35,7 @@ begin
  execute 'reset role';
  perform set_config('request.jwt.claim.sub',root_user::text,true);
  execute 'set local role authenticated';
- begin perform public.platform_record_spei_payment(org,'empresa',2,90,'SPEI-000001'); raise exception 'TEST FAILED: paid unapproved request'; exception when raise_exception then if sqlerrm like 'TEST FAILED:%' then raise; end if; end;
+ begin perform public.platform_record_spei_payment(org,'empresa',2,249,'SPEI-000001'); raise exception 'TEST FAILED: paid unapproved request'; exception when raise_exception then if sqlerrm like 'TEST FAILED:%' then raise; end if; end;
  perform public.platform_review_spei_request(req,true);
  execute 'reset role';
  perform set_config('request.jwt.claim.sub',owner_user::text,true);
@@ -46,18 +46,18 @@ begin
  perform set_config('request.jwt.claim.sub',root_user::text,true);
  execute 'set local role authenticated';
  begin perform public.platform_record_spei_payment(org,'empresa',2,1,'SPEI-000001'); raise exception 'TEST FAILED: accepted wrong amount'; exception when raise_exception then if sqlerrm like 'TEST FAILED:%' then raise; end if; end;
- result:=public.platform_record_spei_payment(org,'empresa',2,90,'SPEI-000001');
+ result:=public.platform_record_spei_payment(org,'empresa',2,249,'SPEI-000001');
  first_end:=(result->>'period_end')::timestamptz;
  if (public.platform_company_detail(org)->'entitlement'->>'status')<>'paid' then raise exception 'TEST FAILED: confirmed transfer did not activate service'; end if;
  if (select status from public.billing_spei_requests where id=req)<>'paid' then raise exception 'TEST FAILED: request not completed'; end if;
  if (select count(*) from public.billing_spei_receipts)<>1 then raise exception 'TEST FAILED: missing receipt'; end if;
- begin perform public.platform_record_spei_payment(org,'empresa',2,90,'spei-000001'); raise exception 'TEST FAILED: duplicate transfer accepted'; exception when raise_exception then if sqlerrm like 'TEST FAILED:%' then raise; end if; end;
+ begin perform public.platform_record_spei_payment(org,'empresa',2,249,'spei-000001'); raise exception 'TEST FAILED: duplicate transfer accepted'; exception when raise_exception then if sqlerrm like 'TEST FAILED:%' then raise; end if; end;
  execute 'reset role';
  perform set_config('request.jwt.claim.sub',owner_user::text,true);
  req:=public.request_spei_subscription(org,'empresa',2);
  perform set_config('request.jwt.claim.sub',root_user::text,true);
  perform public.platform_review_spei_request(req,true);
- result:=public.platform_record_spei_payment(org,'empresa',2,90,'SPEI-000002');
+ result:=public.platform_record_spei_payment(org,'empresa',2,249,'SPEI-000002');
  second_start:=(result->>'period_start')::timestamptz;
  if second_start<>first_end then raise exception 'TEST FAILED: renewal lost paid time'; end if;
  first_end:=(result->>'period_end')::timestamptz;
@@ -65,7 +65,7 @@ begin
  req:=public.request_spei_subscription(org,'empresa',2);
  perform set_config('request.jwt.claim.sub',root_user::text,true);
  perform public.platform_review_spei_request(req,true);
- result:=public.platform_record_spei_payment(org,'empresa',2,90,'SPEI-000003');
+ result:=public.platform_record_spei_payment(org,'empresa',2,249,'SPEI-000003');
  if (result->>'period_start')::timestamptz<>first_end then raise exception 'TEST FAILED: prepaid renewals overlap'; end if;
  if not exists(select 1 from public.platform_audit where organization_id=org and action='confirm_spei') then raise exception 'TEST FAILED: missing payment audit'; end if;
 end $$;

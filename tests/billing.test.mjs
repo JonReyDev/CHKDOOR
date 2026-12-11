@@ -6,9 +6,9 @@ import ts from 'typescript';
 import { createHmac } from 'node:crypto';
 import { WebhookSignatureValidator } from 'mercadopago';
 
-const contract = { id:'00000000-0000-4000-8000-000000000001',organization_id:'org',provider_id:'mp1',plan_id:'empresa',seats:2,monthly_amount:90,status:'pending',checkout_url:'https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_id=mp1' };
-const remote = { id:'mp1',external_reference:contract.id,status:'authorized',last_modified:'2026-11-05T10:00:00Z',auto_recurring:{frequency:1,frequency_type:'months',transaction_amount:90,currency_id:'MXN'} };
-function setup({ role='owner', paymentStatus='approved', amount=90, refundedAmount=0, approvalDate='2026-11-05T10:00:00Z', invoicePreapprovalId='mp1', invoiceDebitDate='2026-11-05T10:00:00Z', saveFails=false, env={}, reservationCreated=false }={}) {
+const contract = { id:'00000000-0000-4000-8000-000000000001',organization_id:'org',provider_id:'mp1',plan_id:'empresa',seats:2,monthly_amount:249,status:'pending',checkout_url:'https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_id=mp1' };
+const remote = { id:'mp1',external_reference:contract.id,status:'authorized',last_modified:'2026-11-05T10:00:00Z',auto_recurring:{frequency:1,frequency_type:'months',transaction_amount:249,currency_id:'MXN'} };
+function setup({ role='owner', paymentStatus='approved', amount=249, refundedAmount=0, approvalDate='2026-11-05T10:00:00Z', invoicePreapprovalId='mp1', invoiceDebitDate='2026-11-05T10:00:00Z', saveFails=false, env={}, reservationCreated=false }={}) {
  const calls=[]; const ledger=[];
  const db={
   from(table) {
