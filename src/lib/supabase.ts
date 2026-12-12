@@ -41,6 +41,7 @@ export interface Employee {
   role: string;
   employee_number: string | null;
   department: string;
+  is_demo?: boolean;
   work_center_id: string | null;
   created_at: string;
   updated_at: string;

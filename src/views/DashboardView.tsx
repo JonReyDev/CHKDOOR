@@ -43,10 +43,12 @@ export default function DashboardView({ organizationId, timeZone, onViewRecords,
         allRows<AttendanceIncident>((a,b) => supabase.from("attendance_incidents").select("*").eq("organization_id",organizationId).eq("incident_date",day).eq("incident_type","late_arrival").order("id").range(a,b)),
       ]);
       const schedules=versions.map((v)=>({...v.snapshot,effective_from:v.effective_from,captured_at:v.captured_at}));
-      const allJourneys=calculateJourneys(entries,schedules,assignments,timeZone);
+      const demoEmployeeIds = new Set(employees.filter((employee) => employee.is_demo).map((employee) => employee.id));
+      const realEntries = entries.filter((entry) => !demoEmployeeIds.has(entry.employee_id));
+      const allJourneys=calculateJourneys(realEntries,schedules,assignments,timeZone);
       const today=allJourneys.filter((j)=>j.date===day);
       const currentlyPresent=currentPresence(allJourneys);
-      const active=employees.filter((e)=>e.active);
+      const active=employees.filter((e)=>e.active&&!e.is_demo);
       // A prior check-in only means the employee arrived; it does not mean they
       // are still present after they have checked out. Derive current presence
       // from the day's effective journey state instead.

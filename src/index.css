@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Cormorant Garamond", system-ui, sans-serif;
+  --font-sans: "DM Sans", system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, monospace;
 }
 
@@ -172,7 +172,7 @@ html { scroll-behavior: smooth; }
 .product-brand img { width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0; }
 .product-brand > span { font: 600 23px "Montserrat", sans-serif; letter-spacing: .055em; }
 .product-brand-inverse { color: #f5f7f6; }
-.admin-panel { background: #f5f7f6; color: #1c5482; font-family: "Inter", system-ui, sans-serif; }
+.admin-panel { background: #f5f7f6; color: #1c5482; font-family: "DM Sans", system-ui, sans-serif; }
 .admin-panel h1 { font-size: clamp(1.5rem, 2.4vw, 2rem); line-height: 1.2; font-weight: 600; }
 .admin-panel h2 { line-height: 1.4; }
 .admin-panel .shadow-sm { box-shadow: 0 3px 12px #1c548204; }

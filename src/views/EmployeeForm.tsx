@@ -216,6 +216,7 @@ export default function EmployeeForm({
   });
   const [activeTab, setActiveTab] = useState(0);
   const [active, setActive] = useState(deactivate ? false : employee?.active ?? true);
+  const [demoEmployee, setDemoEmployee] = useState(employee?.is_demo ?? false);
   const [role, setRole] = useState(employee?.role === "Equipo" ? "" : employee?.role ?? "");
   const [pin, setPin] = useState(employee?.pin ?? "0000");
   const [workCenterId, setWorkCenterId] = useState(employee?.work_center_id ?? "");
@@ -350,6 +351,7 @@ export default function EmployeeForm({
         phone: cleanPhone,
         pin: pin.trim() || "0000",
         active,
+        is_demo: demoEmployee,
         role: role.trim(),
         employee_number: details.laboral.numEmpleado.trim(),
         department: details.laboral.departamento.trim(),
@@ -496,6 +498,13 @@ export default function EmployeeForm({
             <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${active ? "translate-x-6" : "translate-x-1"}`} />
           </button>
         </div>
+        <label className="sm:col-span-2 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+          <input type="checkbox" checked={demoEmployee} onChange={(event) => setDemoEmployee(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-gray-300 text-amber-600 focus:ring-amber-500" />
+          <span>
+            <span className="block text-sm font-medium text-gray-900">DEMO / QA — Colaborador sintético</span>
+            <span className="mt-0.5 block text-xs text-gray-600">Se conserva activo para pruebas, pero no cuenta en los indicadores del panel.</span>
+          </span>
+        </label>
       </div>
     </SectionCard>;
   }

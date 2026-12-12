@@ -97,7 +97,7 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
     setLoadError("");
     try {
       const [employees, profiles] = await Promise.all([
-        allRows<Employee>((from,to)=>supabase.from("employees").select("id,organization_id,name,phone,pin,active,role,created_at,whatsapp_opt_in_at,whatsapp_opt_in_source").eq("organization_id",organizationId).order("name").order("id").range(from,to)),
+        allRows<Employee>((from,to)=>supabase.from("employees").select("id,organization_id,name,phone,pin,active,is_demo,role,created_at,whatsapp_opt_in_at,whatsapp_opt_in_source").eq("organization_id",organizationId).order("name").order("id").range(from,to)),
         allRows<{employee_id:string;details:{laboral?:{departamento?:string}}|null}>((from,to)=>supabase.from("employee_profiles").select("employee_id,details").eq("organization_id",organizationId).order("employee_id").range(from,to)),
       ]);
       const departments = new Map(profiles.map(profile=>[profile.employee_id,profile.details?.laboral?.departamento?.trim()??""]));
@@ -361,7 +361,7 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
                           {emp.name.charAt(0).toUpperCase()}
                         </div>
                         <div>
-                          <p className="text-sm font-medium text-gray-900">{emp.name}</p>
+                          <p className="text-sm font-medium text-gray-900">{emp.name}{emp.is_demo && <span className="ml-2 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">Demo / QA</span>}</p>
                           <p className="text-xs text-gray-500 sm:hidden">{formatPhone(emp.phone)}</p>
                         </div>
                       </div>
