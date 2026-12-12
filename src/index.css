@@ -1,13 +1,13 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", system-ui, sans-serif;
+  --font-sans: "Cormorant Garamond", system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, monospace;
 }
 
 /* CHKDor brand palette; operational status colors retain their meaning. */
 :root {
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: "DM Sans", system-ui, sans-serif;
   --brand-ink: #090a0c;
   --brand-navy: #1c5482;
   --brand-blue: #45a6cf;
