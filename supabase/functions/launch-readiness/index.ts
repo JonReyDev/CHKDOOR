@@ -10,7 +10,7 @@ export default {
       appUrlConfigured: present('BILLING_APP_URL'),
       automaticCharges: true,
     };
-    const renewalReminders = { enabled: true, note: 'Mercado Pago procesa renovaciones recurrentes.' };
+    const renewalReminders = { enabled: false, sent: 0, note: 'No hay una función activa de recordatorios; Mercado Pago procesa los cobros recurrentes.' };
     const whatsapp = Object.fromEntries(['WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_VERIFY_TOKEN', 'META_APP_SECRET', 'WHATSAPP_WELCOME_TEMPLATE', 'WHATSAPP_INCIDENT_TEMPLATE'].map(name => [name, present(name)]));
     let sender: { phone?: string; name?: string; accessible: boolean; errorCode?: number } = { accessible: false };
     let challengeVerified = false;

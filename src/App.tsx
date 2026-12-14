@@ -5,7 +5,7 @@ import LiveClock from "@/components/LiveClock";
 import PlanMenuCard from "@/components/PlanMenuCard";
 import { lazy, Suspense, useEffect, useState } from "react";
 import {
-  LayoutDashboard, Users, Clock, FileText, Building2, CalendarDays,
+  LayoutDashboard, Users, Clock, FileText, Building2, CalendarDays, ShieldAlert,
   Menu, X, LogOut, Plus, AlertTriangle, Settings,
 } from "lucide-react";
 const PlatformAdminView = lazy(() => import("@/views/PlatformAdminView"));
@@ -23,11 +23,12 @@ import LandingView from "@/views/LandingView";
 import OrganizationSetupView, { type Organization } from "@/views/OrganizationSetupView";
 import { hasSupabaseClientConfig, supabase } from "@/lib/supabase";
 
-type Tab = "dashboard" | "attendance" | "employees" | "schedules" | "incidents" | "absences" | "overtime" | "reports" | "audit" | "company";
+type Tab = "dashboard" | "attendance" | "irregular" | "employees" | "schedules" | "incidents" | "absences" | "overtime" | "reports" | "audit" | "company";
 
 const navItems: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "dashboard", label: "Resumen", icon: LayoutDashboard },
   { id: "attendance", label: "Registros", icon: FileText },
+  { id: "irregular", label: "Registros irregulares", icon: ShieldAlert },
   { id: "absences", label: "Ausencias", icon: CalendarDays },
   { id: "incidents", label: "Incidencias", icon: AlertTriangle },
   { id: "schedules", label: "Horarios", icon: Clock },
@@ -144,7 +145,7 @@ function App() {
     const premium = (content: React.ReactNode) => <PremiumGate organizationId={organizationId} onConfigure={() => { setActive("company"); setActiveSection("Configuración"); }}>{content}</PremiumGate>;
     switch (active) {
       case "dashboard": return <DashboardView onViewOvertime={() => { setOrganizationId(organizationId); localStorage.setItem("chkdoor-selected-organization-v1", organizationId); setActive("overtime"); setActiveSection("Horas extras"); }} onViewRecords={() => { setActive("attendance"); setActiveSection("Registros"); }} key={organizationId} organizationId={organizationId} timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />;
-      case "attendance": return null;
+      case "attendance": case "irregular": return null;
       case "employees": return <EmployeesView key={organizationId} organizationId={organizationId} />;
       case "schedules": return <SchedulesView timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} key={organizationId} organizationId={organizationId} />;
       case "incidents": return premium(<IncidentsView key={organizationId} organizationId={organizationId} timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />);
@@ -157,7 +158,7 @@ function App() {
   };
 
   const currentView = () => {
-    if (active === "attendance") return <RecordsView organizations={organizations.filter((org) => !org.archived_at || org.id === organizationId)} selectedCompany={organizationId} />;
+    if (active === "attendance" || active === "irregular") return <RecordsView irregularOnly={active === "irregular"} userId={sessionUser.id} organizations={organizations.filter((org) => !org.archived_at || org.id === organizationId)} selectedCompany={organizationId} />;
     const visible = organizationId === "all" ? organizations.filter((organization) => !organization.archived_at) : organizations.filter((organization) => organization.id === organizationId);
     return <div className="space-y-8">
       {active === "company" && <button type="button" onClick={() => { setShowCreateOrganization(true); }} className="inline-flex items-center gap-2 rounded-xl border border-teal-100 bg-white px-4 py-2.5 text-sm font-medium text-teal-700 hover:bg-teal-50"><Plus className="h-4 w-4" />Agregar empresa</button>}
