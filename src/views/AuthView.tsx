@@ -33,7 +33,7 @@ export default function AuthView() {
         ? await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password` })
         : mode === "login"
         ? await supabase.auth.signInWithPassword({ email: email.trim(), password })
-        : await supabase.auth.signUp({ email: email.trim(), password, options: { data: { full_name: adminName.trim(), company_name: companyName.trim(), requested_plan: new URLSearchParams(window.location.search).get("plan"), chk_dor_terms_version: "2026-12-10", chk_dor_privacy_version: "2026-12-10" } } });
+        : await supabase.auth.signUp({ email: email.trim(), password, options: { data: { full_name: adminName.trim(), company_name: companyName.trim(), requested_plan: new URLSearchParams(window.location.search).get("plan"), chk_dor_terms_version: "2026-12-15", chk_dor_privacy_version: "2026-12-15" } } });
       if (result.error) setError(result.error.message);
       else if (mode === "forgot") setMessage("Si el correo corresponde a una cuenta, recibirás un enlace para cambiar tu contraseña.");
       else if (mode === "signup" && "data" in result && "session" in result.data && !result.data.session) setMessage("Revisa tu correo para confirmar la cuenta. Después inicia sesión aquí.");
@@ -49,7 +49,7 @@ export default function AuthView() {
         <BrandLogo className="mb-7" />
         <a href="/" className="mb-5 inline-flex items-center gap-1.5 text-sm font-medium text-teal-700 hover:text-teal-800">← Volver a CHKDor</a>
         <h1 className="text-2xl font-bold text-gray-900">{mode === "forgot" ? "Recupera tu acceso" : mode === "login" ? "Inicia sesión" : "Crea tu cuenta"}</h1>
-        <p className="mt-2 text-sm leading-6 text-gray-500">{mode === "forgot" ? "Te enviaremos un enlace para establecer una nueva contraseña." : mode === "login" ? "Accede a tus empresas y registros de asistencia." : "Crea el acceso del administrador. Después confirmarás tu paquete y completarás los datos de tu empresa."}</p>
+          <p className="mt-2 text-sm leading-6 text-gray-500">{mode === "forgot" ? "Te enviaremos un enlace para establecer una nueva contraseña." : mode === "login" ? "Accede a tus empresas y registros de asistencia." : "Crea el acceso del administrador. Al registrar tu empresa tendrás 7 días gratis, sin tarjeta ni cargos. Al terminar, tú decides si continúas."}</p>
         {!hasSupabaseClientConfig && <div role="alert" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Configura la URL y la clave pública de Supabase en el archivo .env para habilitar el acceso.</div>}
         <form onSubmit={submit} className="mt-6 space-y-4">
           {mode === "signup" && <>

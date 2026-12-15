@@ -74,9 +74,10 @@ export interface AttendanceIncident {
   organization_id: string;
   employee_id: string;
   incident_date: string;
+  quantity?: number;
   work_center_id: string | null;
   work_center_assignment_reason?: string | null;
-  incident_type: "late_arrival" | "missing_check_in" | "missing_check_out" | "vacation" | "permission" | "early_departure" | "forgotten_record" | "sick_leave" | "other";
+  incident_type: "late_arrival" | "missing_check_in" | "missing_check_out" | "vacation" | "permission" | "early_departure" | "forgotten_record" | "sick_leave" | "other" | "HE1" | "HE2" | "HE3" | "HE4" | "HE5" | "TRAB" | "PCS" | "PSS" | "ATRB" | "ATRY" | "ENFG" | "INC" | "MAT" | "VAC" | "FINJ" | "CAST" | "RET" | "L140" | "DFT";
   source?: "automatic" | "manual" | "whatsapp";
   request_message_id?: string | null;
   scheduled_at: string;

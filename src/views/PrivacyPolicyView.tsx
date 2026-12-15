@@ -8,7 +8,7 @@ export default function PrivacyPolicyView() {
       <article className="mx-auto max-w-3xl rounded-2xl bg-white p-7 shadow-sm sm:p-10">
         <a href="/" aria-label="CHKDor, inicio"><BrandLogo /></a>
         <h1 className="mt-3 text-3xl font-bold text-gray-950">Aviso de privacidad integral de CHKDor</h1>
-        <p className="mt-2 text-sm text-gray-500">Última actualización: 10 de diciembre de 2026</p>
+        <p className="mt-2 text-sm text-gray-500">Última actualización: 15 de diciembre de 2026</p>
 
         <div className="mt-8 space-y-6 leading-7">
           <section>
@@ -37,7 +37,7 @@ export default function PrivacyPolicyView() {
           </section>
           <section>
             <h2 className="text-lg font-semibold text-gray-900">5. Proveedores y comunicaciones</h2>
-            <p>CHKDor utiliza Supabase para autenticación, base de datos y funciones de servidor; Firebase Hosting de Google para publicar el sitio y la aplicación; Meta Platforms, cuando la empresa habilita WhatsApp Business, para recibir o enviar mensajes; y las instituciones bancarias para verificar transferencias SPEI. Los pagos nuevos se realizan por transferencia, sin cargo ni renovación automática. Para conservar y corregir el historial de autorizaciones anteriores, CHKDor puede mantener identificadores, estado, importe y periodos de pagos procesados previamente por Mercado Pago. CHKDor no solicita ni almacena números completos de tarjeta o códigos de seguridad. Estos proveedores procesan datos conforme a sus servicios y condiciones.</p>
+            <p>CHKDor utiliza Supabase para autenticación, base de datos y funciones de servidor; Firebase Hosting de Google para publicar el sitio y la aplicación; Meta Platforms, cuando la empresa habilita WhatsApp Business, para recibir o enviar mensajes; y Mercado Pago para procesar suscripciones y pagos autorizados por el propietario. Durante la prueba gratuita de 7 días no se solicita medio de pago ni se hacen cargos. CHKDor conserva los identificadores, estados, importes y periodos necesarios para administrar suscripciones y aclaraciones; no solicita ni almacena números completos de tarjeta o códigos de seguridad. Estos proveedores procesan datos conforme a sus servicios y condiciones.</p>
             <p>El uso de estos proveedores puede implicar tratamiento de datos en ubicaciones distintas a México. CHKDor no afirma una región de almacenamiento específica hasta que se confirme en la configuración vigente del proyecto. Los datos también podrán comunicarse cuando sea necesario para cumplir una obligación legal o atender un requerimiento válido de autoridad.</p>
           </section>
           <section>

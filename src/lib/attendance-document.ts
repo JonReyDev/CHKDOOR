@@ -48,6 +48,8 @@ export function isMexicanRfc(value: string) {
 }
 
 export function attendanceIncidentCode(types: string[], hasAttendance: boolean, late: boolean, scheduled: boolean) {
+  const catalogCode = types.find((type) => /^(HE[1-5]|TRAB|PCS|PSS|ATRB|ATRY|ENFG|INC|MAT|VAC|FINJ|CAST|RET|L140|DFT)$/.test(type));
+  if (catalogCode) return catalogCode;
   if (types.includes("vacation")) return "VACACIONES";
   if (types.includes("sick_leave")) return "INCAPACIDAD";
   if (types.includes("permission")) return "PERMISO";

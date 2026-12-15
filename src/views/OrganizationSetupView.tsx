@@ -46,7 +46,7 @@ export default function OrganizationSetupView({ initialCompanyName = "", contact
       const { data: authData } = await supabase.auth.getUser();
       if (!authData.user) throw new Error("Inicia sesión de nuevo para registrar la aceptación del acuerdo.");
       const { error: acceptanceError } = await supabase.from("legal_acceptances").insert({
-        user_id: authData.user.id, document_type: "data_processing", document_version: "2026-12-10",
+        user_id: authData.user.id, document_type: "data_processing", document_version: "2026-12-15",
       });
       if (acceptanceError) throw new Error(`No se pudo guardar la aceptación del acuerdo de datos. ${acceptanceError.message}`);
       const { data, error: createError } = await supabase.rpc("register_organization", {
@@ -65,13 +65,13 @@ export default function OrganizationSetupView({ initialCompanyName = "", contact
     <section className="w-full max-w-3xl rounded-3xl border border-gray-100 bg-white p-6 shadow-sm sm:p-9">
       <div className="mb-7 flex items-center justify-between gap-4"><BrandLogo /><button disabled={busy} onClick={onCancel ?? onSignOut} className="inline-flex items-center gap-2 text-sm text-gray-500"><LogOut className="h-4 w-4" />{onCancel ? "Volver al panel" : "Cerrar sesión"}</button></div>
       <h1 className="text-2xl font-bold text-gray-900">Registra tu empresa</h1>
-      <p className="mt-2 text-sm leading-6 text-gray-500">Elige el cupo y registra tu empresa. Después podrás autorizar tu suscripción mensual con Mercado Pago.</p>
+      <p className="mt-2 text-sm leading-6 text-gray-500">Al registrar tu empresa empieza una prueba gratis de 7 días con todas las funciones. No pedimos tarjeta ni hacemos cargos durante la prueba; al terminar decides si continúas.</p>
       <ol aria-label="Progreso del registro" className="my-7 grid grid-cols-3 gap-2">{["Paquete", "Empresa", "Confirmación"].map((label, index) => <li key={label} aria-current={step === index ? "step" : undefined} className={`rounded-xl px-2 py-3 text-center text-sm font-semibold ${index <= step ? "bg-teal-50 text-teal-800" : "bg-gray-50 text-gray-400"}`}>{index + 1}. {label}</li>)}</ol>
       <form onSubmit={submit} className="space-y-5">
         {step === 0 && <>
           <fieldset><legend className="mb-3 font-semibold text-gray-900">Tu plan CHKDor</legend><div className="rounded-2xl border border-teal-200 bg-teal-50 p-4"><span className="flex items-center gap-2 font-semibold"><input type="radio" name="plan" value="empresa" checked readOnly />CHKDor · todas las funciones</span><span className="mt-2 block text-sm text-gray-600">$249 MXN al mes con IVA incluido hasta 10 colaboradores. Desde el colaborador 11, cada adicional cuesta $29 MXN al mes, IVA incluido.</span></div></fieldset>
           <label className="block text-sm font-medium">Cantidad de colaboradores<input className={input} type="number" min={1} max={100000} required value={count} onChange={(event) => setCount(Number(event.target.value))} /></label>
-          <p className="rounded-xl bg-gray-50 p-4 text-sm">Total mensual estimado: <strong>{estimate}</strong><span className="mt-1 block text-xs text-gray-500">Suscripción mensual recurrente procesada por Mercado Pago.</span></p>
+          <p className="rounded-xl bg-gray-50 p-4 text-sm">Después de la prueba: <strong>{estimate}</strong><span className="mt-1 block text-xs text-gray-500">Solo se inicia una suscripción mensual si el propietario elige continuar y la autoriza en Mercado Pago.</span></p>
         </>}
         {step === 1 && <div className="grid gap-4 sm:grid-cols-2">
           <label className="block text-sm font-medium sm:col-span-2">Nombre comercial<input autoFocus required minLength={2} maxLength={120} autoComplete="organization" value={name} onChange={(event) => setName(event.target.value)} className={input} /></label>
@@ -93,7 +93,7 @@ export default function OrganizationSetupView({ initialCompanyName = "", contact
             <div><dt className="text-gray-500">Correo de contacto</dt><dd className="font-medium text-gray-900">{email || "—"}</dd></div>
             <div><dt className="text-gray-500">Colaboradores</dt><dd className="font-medium text-gray-900">{count}</dd></div>
             <div><dt className="text-gray-500">Zona horaria</dt><dd className="font-medium text-gray-900">{zoneLabels[zone] ?? zone}</dd></div>
-            <div className="sm:col-span-2"><dt className="text-gray-500">Plan mensual</dt><dd className="font-medium text-gray-900">{estimate}</dd></div>
+            <div className="sm:col-span-2"><dt className="text-gray-500">Prueba gratis</dt><dd className="font-medium text-gray-900">7 días, sin tarjeta ni cargos</dd><dt className="mt-2 text-gray-500">Precio después de la prueba</dt><dd className="font-medium text-gray-900">{estimate}, si eliges continuar</dd></div>
           </dl>
           <label className="flex items-start gap-3 text-sm leading-6 text-gray-700">
             <input type="checkbox" checked={dataTermsAccepted} onChange={(event) => setDataTermsAccepted(event.target.checked)} className="mt-1 h-4 w-4 rounded border-gray-300 text-teal-600" />
@@ -101,7 +101,7 @@ export default function OrganizationSetupView({ initialCompanyName = "", contact
           </label>
         </div>}
         {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-        <div className="flex justify-between gap-3 border-t border-gray-100 pt-5">{step > 0 ? <button type="button" disabled={busy} onClick={() => { setError(""); setStep(step - 1); }} className="rounded-xl border px-5 py-3 text-sm">Atrás</button> : <a href="/#como-funciona" className="py-3 text-sm text-gray-500">Conocer el servicio</a>}<button disabled={busy} className="rounded-xl bg-teal-600 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{busy ? "Registrando…" : step === 2 ? "Enviar solicitud y configurar empresa" : "Continuar"}</button></div>
+        <div className="flex justify-between gap-3 border-t border-gray-100 pt-5">{step > 0 ? <button type="button" disabled={busy} onClick={() => { setError(""); setStep(step - 1); }} className="rounded-xl border px-5 py-3 text-sm">Atrás</button> : <a href="/#como-funciona" className="py-3 text-sm text-gray-500">Conocer el servicio</a>}<button disabled={busy} className="rounded-xl bg-teal-600 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{busy ? "Registrando…" : step === 2 ? "Iniciar prueba gratis" : "Continuar"}</button></div>
       </form>
     </section>
   </main>;

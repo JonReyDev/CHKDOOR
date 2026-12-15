@@ -16,8 +16,8 @@ const faqs = [
   ['¿Mi equipo necesita otra aplicación?', 'Para registrar su asistencia por WhatsApp, el personal utiliza una conversación desde su teléfono. La administración se realiza en el panel web de CHKDor.'],
   ['¿Qué necesito para usar WhatsApp?', 'La empresa debe configurar un número en WhatsApp Cloud API y completar la aprobación de las plantillas que Meta solicite. Cada persona necesita conexión a internet para enviar su movimiento.'],
   ['¿Cómo empieza mi empresa?', 'Crea tu cuenta, configura tu empresa y registra a tus colaboradores. Después configura el canal de WhatsApp y los horarios de tu operación.'],
-  ['¿Cuánto cuesta para mi equipo?', 'El plan cuesta $249 MXN al mes, IVA incluido, para hasta 10 colaboradores. Desde el colaborador 11 se agregan $29 MXN al mes por cada persona adicional. Usa la calculadora de precios para ver el total.'],
-  ['¿Cómo se paga y cuándo se activa?', 'El pago mensual se procesa de forma recurrente con Mercado Pago. Autoriza la suscripción en su plataforma y el servicio se activa al confirmarse el primer pago.'],
+  ['¿Cuánto cuesta para mi equipo?', 'Prueba CHKDor durante 7 días sin registrar tarjeta ni recibir cargos. Si decides continuar, cuesta $249 MXN al mes con IVA para hasta 10 colaboradores; desde el colaborador 11 se agregan $29 MXN al mes por persona.'],
+  ['¿Qué pasa al terminar la prueba?', 'No se realiza ningún cargo automáticamente. El propietario puede elegir continuar y autorizar la suscripción mensual en Mercado Pago; si no lo hace, termina el acceso para iniciar jornadas y usar funciones de pago.'],
   ['¿Puedo organizar distintos horarios?', 'Sí. El panel permite crear horarios y asignar turnos por colaborador. También puedes revisar incidencias, pausas, horas extra y exportar reportes.'],
   ['¿Esta demostración registra asistencia real?', 'No. La conversación de esta página es una simulación local con datos ficticios. No envía mensajes por WhatsApp ni guarda registros de personal.'],
 ];
@@ -51,7 +51,7 @@ export default function LandingView() {
         <h1 id="titulo-inicio">Cada jornada en orden. <span className="emphasis">Desde WhatsApp.</span></h1>
         <p>Registra entradas, salidas y pausas por WhatsApp. Organiza turnos, revisa incidencias y consulta reportes desde un solo panel.</p>
         <div className="hero-actions"><a className="button" href="#precios">Ver precio y comenzar</a><a className="hero-demo-link" href="#demo">Explorar demostración <ArrowUpRight size={17}/></a></div>
-        <div className="hero-proof"><span><Check size={15}/> Hasta 10 colaboradores</span><span><Check size={15}/> $249 MXN al mes</span><small>IVA incluido</small></div>
+        <div className="hero-proof"><span><Check size={15}/> 7 días gratis</span><span><Check size={15}/> Sin tarjeta ni cargos</span><small>Después eliges si continúas</small></div>
       </div>
       <figure className="hero-art">
         <HeroClockShowcase />

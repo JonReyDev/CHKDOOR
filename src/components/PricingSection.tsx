@@ -16,8 +16,8 @@ export default function PricingSection({ href, signedIn }: PricingSectionProps) 
       <div className="cd-wrap">
         <header className="cd-pricing-head">
           <p className="cd-eyebrow"><span /> Precios claros</p>
-          <h2>Todo tu equipo. Un solo precio.</h2>
-          <p>Asistencia y operación de personal sin paquetes complicados.</p>
+          <h2>Prueba CHKDor gratis por 7 días.</h2>
+          <p>Sin tarjeta ni cargos durante la prueba. Al terminar, decides si continúas.</p>
         </header>
         <article className="cd-pricing-card is-featured">
           <div className="cd-pricing-card-main">
@@ -38,10 +38,10 @@ export default function PricingSection({ href, signedIn }: PricingSectionProps) 
               <div className="cd-pricing-total" aria-live="polite"><span>Total mensual estimado</span><strong>${monthlyPrice(employeeCount).toLocaleString("es-MX")} <small>MXN</small></strong></div>
               <p>IVA incluido · {employeeCount <= 10 ? "Hasta 10 colaboradores" : `${employeeCount - 10} colaborador${employeeCount - 10 === 1 ? " adicional" : "es adicionales"} a $29 cada uno`}</p>
             </div>
-            <a href={signedIn ? href : `/login?registro=1&plan=empresa&colaboradores=${employeeCount}`} className="cd-pricing-button" aria-label={signedIn ? "Ir al panel de CHKDor" : "Comenzar con CHKDor"}>
-              {signedIn ? "Ir al panel" : "Crear cuenta y ver mi total"}<ArrowRight aria-hidden="true" />
+            <a href={signedIn ? href : `/login?registro=1&plan=empresa&colaboradores=${employeeCount}`} className="cd-pricing-button" aria-label={signedIn ? "Ir al panel de CHKDor" : "Comenzar prueba gratis de 7 días"}>
+              {signedIn ? "Ir al panel" : "Probar 7 días gratis"}<ArrowRight aria-hidden="true" />
             </a>
-            <p className="cd-pricing-footnote">Pago mensual recurrente con Mercado Pago</p>
+            <p className="cd-pricing-footnote">Al terminar, solo se cobra si autorizas continuar en Mercado Pago.</p>
           </div>
           <div className="cd-pricing-benefits">
             <p>Incluido en tu plan</p>
@@ -56,7 +56,7 @@ export default function PricingSection({ href, signedIn }: PricingSectionProps) 
             </div>
           </div>
         </article>
-        <p className="cd-pricing-clarity">Autoriza la suscripción en Mercado Pago; los cobros y renovaciones se procesan automáticamente.</p>
+        <p className="cd-pricing-clarity">La prueba empieza al registrar tu empresa. No pedimos tarjeta ni iniciamos una suscripción antes de que elijas continuar.</p>
       </div>
     </section>
   );

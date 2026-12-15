@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { monthlyPrice } from '@/lib/plans';
 
-type Entitlement = { active: boolean; legacy?: boolean; manual?: boolean; status?: string; seats: number; paid_until?: string };
+type Entitlement = { active: boolean; legacy?: boolean; manual?: boolean; trial?: boolean; status?: string; seats: number; paid_until?: string; trial_starts_at?: string; trial_ends_at?: string };
 type Contract = { status: string; payment_method: string; seats: number; monthly_amount: number };
 type SpeiRequest = { id: string; status: string; plan_id: string; seats: number; monthly_amount: number; created_at: string };
 type BankDetails = { bank: string; beneficiary: string; clabe: string; instructions: string };
@@ -59,6 +59,13 @@ export default function BillingPanel({ organizationId, owner }: { organizationId
   }, [organizationId, revision]);
 
   useEffect(() => {
+    if (access?.status !== 'trial' || !access.trial_ends_at) return;
+    const delay = Math.max(0, Date.parse(access.trial_ends_at) - Date.now()) + 500;
+    const timer = window.setTimeout(() => setRevision(value => value + 1), Math.min(delay, 2_147_000_000));
+    return () => window.clearTimeout(timer);
+  }, [access?.status, access?.trial_ends_at]);
+
+  useEffect(() => {
     if (!owner) return;
     let cancelled = false;
     void (async () => {
@@ -68,7 +75,8 @@ export default function BillingPanel({ organizationId, owner }: { organizationId
         .select('document_type,document_version').eq('user_id', authData.user.id).eq('organization_id', organizationId)
         .in('document_type', ['terms', 'privacy', 'data_processing']);
       if (cancelled || acceptanceError) return;
-      setAcceptedDocuments([...new Set((data ?? []).filter((row: { document_version: string }) => row.document_version === '2026-12-10').map((row: { document_type: string }) => row.document_type))]);
+      const requiredVersions: Record<string, string> = { terms: '2026-12-15', privacy: '2026-12-15', data_processing: '2026-12-15' };
+      setAcceptedDocuments([...new Set((data ?? []).filter((row: { document_type: string; document_version: string }) => requiredVersions[row.document_type] === row.document_version).map((row: { document_type: string }) => row.document_type))]);
     })();
     return () => { cancelled = true; };
   }, [organizationId, owner]);
@@ -109,11 +117,12 @@ export default function BillingPanel({ organizationId, owner }: { organizationId
     try {
       const { data: authData } = await supabase.auth.getUser();
       if (!authData.user) throw new Error('Inicia sesión de nuevo para registrar la aceptación.');
-      const missing = ['terms', 'privacy', 'data_processing'].filter((documentType) => !acceptedDocuments.includes(documentType));
+      const requiredVersions: Record<string, string> = { terms: '2026-12-15', privacy: '2026-12-15', data_processing: '2026-12-15' };
+      const missing = Object.keys(requiredVersions).filter((documentType) => !acceptedDocuments.includes(documentType));
       if (missing.length) {
         const rows = missing.map((documentType) => ({
           user_id: authData.user!.id, organization_id: organizationId, document_type: documentType,
-          document_version: '2026-12-10',
+          document_version: requiredVersions[documentType],
         }));
         const { error: acceptanceError } = await supabase.from('legal_acceptances').insert(rows);
         if (acceptanceError) throw new Error(`No se pudo guardar la aceptación. ${acceptanceError.message}`);
@@ -125,6 +134,10 @@ export default function BillingPanel({ organizationId, owner }: { organizationId
   }
 
   const oldContractMayCharge = legacyContract && ['creating', 'pending', 'authorized', 'paused'].includes(legacyContract.status);
+  const trialActive = access?.status === 'trial';
+  const trialExpired = access?.status === 'trial_expired';
+  const mayStartSubscription = !access?.active && (trialExpired || access?.status === 'unpaid');
+  const trialEndLabel = access?.trial_ends_at ? new Date(access.trial_ends_at).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', dateStyle: 'long', timeStyle: 'short' }) : '';
   const invoiceEmailBody = encodeURIComponent(`Solicito el CFDI de mi pago de CHKDor.\n\nRFC del receptor:\nNombre o razón social:\nCódigo postal fiscal:\nRégimen fiscal:\nUso del CFDI:\n\nFecha e importe aproximados del pago (para localizarlo, opcional):\nCorreo para recibir los archivos XML/PDF (opcional):`);
   const invoiceEmailLink = `mailto:${supportEmail}?subject=Solicitud%20de%20CFDI%20CHKDOR&body=${invoiceEmailBody}`;
   const receiptEmail = `mailto:${supportEmail}?subject=${encodeURIComponent('Comprobante de pago SPEI CHKDor')}&body=${encodeURIComponent(`Empresa (ID): ${organizationId}\nCupo solicitado: ${speiRequest?.seats ?? seats}\nImporte: $${Number(speiRequest?.monthly_amount ?? monthlyPrice(seats)).toLocaleString('es-MX')} MXN\nClave de rastreo SPEI:\n`)}`;
@@ -137,8 +150,8 @@ export default function BillingPanel({ organizationId, owner }: { organizationId
       <button type="button" onClick={() => void acceptServiceTerms()} disabled={!serviceTermsAccepted || serviceTermsSaving} className="mt-3 rounded-lg bg-blue-800 px-3.5 py-2 text-sm font-semibold text-white disabled:opacity-50">{serviceTermsSaving ? 'Guardando…' : 'Guardar aceptación'}</button>
     </div>}
     <h2 className="font-semibold text-gray-900">Suscripción y pagos</h2>
-    <p className="mt-2 text-sm text-gray-600">{loading ? 'Consultando tu suscripción…' : access?.status === 'suspended' ? 'Servicio suspendido. Contacta a soporte.' : access?.active ? `${access.manual ? 'Acceso de cortesía · ' : ''}${access.seats} colaboradores · vigente hasta ${access.paid_until ? new Date(access.paid_until).toLocaleDateString('es-MX', { timeZone: 'America/Mexico_City' }) : '—'}` : 'El acceso pagado se activa al autorizar la suscripción en Mercado Pago y confirmarse el primer pago.'}</p>
-    <p className="mt-2 text-sm text-gray-700">CHKDor cuesta $249 MXN al mes, IVA incluido, hasta 10 colaboradores; cada colaborador adicional cuesta $29 MXN al mes. Pago mensual recurrente con Mercado Pago.</p>
+    <p className="mt-2 text-sm text-gray-600">{loading ? 'Consultando tu suscripción…' : access?.status === 'suspended' ? 'Servicio suspendido. Contacta a soporte.' : trialActive ? `Prueba gratis activa para ${access.seats} colaboradores hasta el ${trialEndLabel}. No se pidió una tarjeta ni se harán cargos durante la prueba.` : trialExpired ? `La prueba terminó el ${trialEndLabel}. No se generó ningún cargo; decide si deseas continuar.` : access?.active ? `${access.manual ? 'Acceso de cortesía · ' : ''}${access.seats} colaboradores · vigente hasta ${access.paid_until ? new Date(access.paid_until).toLocaleDateString('es-MX', { timeZone: 'America/Mexico_City' }) : '—'}` : 'Elige una suscripción para activar el servicio.'}</p>
+    <p className="mt-2 text-sm text-gray-700">CHKDor cuesta $249 MXN al mes, IVA incluido, hasta 10 colaboradores; cada colaborador adicional cuesta $29 MXN al mes. {trialActive ? 'La suscripción solo empieza si el propietario decide continuar después de la prueba.' : 'Mercado Pago procesa los pagos recurrentes después de que el propietario los autoriza.'}</p>
     {legacyContract && <p className="mt-2 text-sm text-gray-700">Autorización histórica de Mercado Pago: {legacyContract.status} · {legacyContract.seats} colaboradores · ${Number(legacyContract.monthly_amount).toLocaleString('es-MX')} MXN.</p>}
     {oldContractMayCharge && <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"><strong>Autorización de Mercado Pago activa.</strong> Los cobros recurrentes se procesan con esa autorización.
       {owner && !cancelConfirm && <button type="button" disabled={busy} onClick={() => setCancelConfirm(true)} className="ml-2 font-semibold underline disabled:opacity-50">Cancelar renovación anterior</button>}
@@ -156,11 +169,11 @@ export default function BillingPanel({ organizationId, owner }: { organizationId
       </div>}
       {speiDetailsOpen && speiRequest.status === 'approved' && !bank && <p className="mt-2">Los datos bancarios no están disponibles. Contacta a soporte para continuar.</p>}
     </div>}
-    {owner && !loading && !oldContractMayCharge && <div className="mt-4 space-y-3">
+    {owner && !loading && !oldContractMayCharge && mayStartSubscription && <div className="mt-4 space-y-3">
       <label className="block text-sm">Colaboradores a incluir<input type="number" min={1} max={100000} value={seats} onChange={event => setSeats(Number(event.target.value))} disabled={busy || access?.status === 'suspended'} className="mt-1 block w-full rounded-xl border border-gray-300 p-2.5" /></label>
       {Number.isInteger(seats) && seats >= 1 && seats <= 100000 ? <p className="text-sm text-gray-700">Total mensual: ${monthlyPrice(seats).toLocaleString('es-MX')} MXN, IVA incluido.</p> : <p role="alert" className="text-sm text-red-700">Introduce una cantidad entre 1 y 100,000.</p>}
-      {acceptedDocuments.length === 3 && <button type="button" onClick={() => void startCheckout()} disabled={checkoutLoading || busy || loading || access?.status === 'suspended' || !Number.isInteger(seats) || seats < 1 || seats > 100000} className="rounded-xl bg-blue-800 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{checkoutLoading ? 'Conectando con Mercado Pago…' : 'Continuar con Mercado Pago'}</button>}
-      <p className="text-xs text-gray-500">Autoriza el cobro mensual recurrente en Mercado Pago. La suscripción se activa al confirmarse el primer pago.</p>
+      {acceptedDocuments.length === 3 && <button type="button" onClick={() => void startCheckout()} disabled={checkoutLoading || busy || loading || !Number.isInteger(seats) || seats < 1 || seats > 100000} className="rounded-xl bg-blue-800 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{checkoutLoading ? 'Conectando con Mercado Pago…' : trialExpired ? 'Elegir continuar con Mercado Pago' : 'Iniciar suscripción con Mercado Pago'}</button>}
+      <p className="text-xs text-gray-500">No se iniciará ningún cargo hasta que autorices la suscripción en Mercado Pago.</p>
     </div>}
     {notice && <p role="status" className="mt-3 text-sm text-green-800">{notice}</p>}
     {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
