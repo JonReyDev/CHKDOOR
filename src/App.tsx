@@ -218,7 +218,7 @@ function App() {
         {/* Footer */}
         <div className="p-4 border-t border-gray-100">
           <PlanMenuCard
-            organizationId={organizationId}
+            organizationId={organizationId === "all" && organizations.length === 1 ? organizations[0].id : organizationId}
             onOpenPayments={() => { setActive("company"); setActiveSection("Configuración"); setSidebarOpen(false); }}
           />
           <a href="/mi-jornada" className="mb-3 block px-2 text-sm text-teal-700">Mi jornada</a>
