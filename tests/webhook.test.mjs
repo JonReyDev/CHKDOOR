@@ -1,4 +1,4 @@
-import { checkConfirmation, commandHelp } from "../supabase/functions/_shared/whatsapp-responses.ts";
+import { checkConfirmation, commandHelp, formatWorkerEntry, formatWorkerRecords } from "../supabase/functions/_shared/whatsapp-responses.ts";
 import { isValidMexicanPhone, normalizePhoneNumber } from "../src/lib/utils.ts";
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -35,12 +35,12 @@ function setup({duplicate=false,insertError=null,sending=false,metaStatus=200,me
     return {data:{id:'event'},error:null};
    }
   };return q;
- },async rpc(name,args){rpcCalls.push({name,args});return {data:{status:'recorded'},error:null};}};
+ },async rpc(name,args){rpcCalls.push({name,args});return {data:{status:name==='whatsapp_worker_records'?'unhandled':'recorded'},error:null};}};
  let source=readFileSync(new URL('../supabase/functions/whatsapp-webhook/index.ts',import.meta.url),'utf8').replace('import { withSupabase } from "npm:@supabase/server@1";','const withSupabase = (_config, handler) => handler;').replace('import { parseAttendanceCommand } from "../_shared/attendance-command.ts";','').replace('export default {','globalThis.webhook = {');
  source = source.replace(/^import .* from "\.\.\/\.\.\/\.\.\/src\/lib\/utils\.ts";\r?\n/m, "");
- source=source.replace('import { checkConfirmation, commandHelp } from "../_shared/whatsapp-responses.ts";','');
+ source=source.replace('import { checkConfirmation, commandHelp, formatWorkerEntry, formatWorkerRecords, type WorkerRecordEntry } from "../_shared/whatsapp-responses.ts";','');
  source=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
- const context=vm.createContext({checkConfirmation,commandHelp,AbortSignal,isValidMexicanPhone, normalizePhoneNumber, parseAttendanceCommand,crypto:webcrypto,TextEncoder,TextDecoder,Uint8Array,Request,Response,URL,console:{error(){},info(){},warn(){}},fetch:async(url,options)=>{sends.push({url,body:JSON.parse(options.body)});return Response.json(metaStatus===200?(missingMessageId?{}:{messages:[{id:'wamid.reply'}]}):{error:{code:metaCode,message:'Simulated provider rejection'}},{status:metaStatus});},Deno:{env:{get(name){return name==='META_APP_SECRET'?secret:{WHATSAPP_ACCESS_TOKEN:sending?'test-token':undefined,WHATSAPP_PHONE_NUMBER_ID:'test-phone'}[name];}}}});
+ const context=vm.createContext({checkConfirmation,commandHelp,formatWorkerEntry,formatWorkerRecords,AbortSignal,isValidMexicanPhone, normalizePhoneNumber, parseAttendanceCommand,crypto:webcrypto,TextEncoder,TextDecoder,Uint8Array,Request,Response,URL,console:{error(){},info(){},warn(){}},fetch:async(url,options)=>{sends.push({url,body:JSON.parse(options.body)});return Response.json(metaStatus===200?(missingMessageId?{}:{messages:[{id:'wamid.reply'}]}):{error:{code:metaCode,message:'Simulated provider rejection'}},{status:metaStatus});},Deno:{env:{get(name){return name==='META_APP_SECRET'?secret:{WHATSAPP_ACCESS_TOKEN:sending?'test-token':undefined,WHATSAPP_PHONE_NUMBER_ID:'test-phone'}[name];}}}});
  vm.runInContext(source,context);
  return {handler:(request)=>context.webhook.fetch(request,{supabaseAdmin:client}),inserts,statuses,queried,sends,tableInserts,storedMessages,rpcCalls};
 }
