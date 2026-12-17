@@ -35,6 +35,7 @@ interface EmployeeFormDetails {
     numHijos: string;
     genero: string;
     nacimiento: string;
+    curp: string;
   };
   laboral: {
     numEmpleado: string;
@@ -78,7 +79,7 @@ function createDefaultDetails(): EmployeeFormDetails {
     personal: {
       nombre: "", segundoNombre: "", apPaterno: "", apMaterno: "", preferido: "",
       correoPersonal: "", lada: "+52", telefono: "", linkedin: "", estadoCivil: "",
-      tieneHijos: false, numHijos: "", genero: "", nacimiento: "",
+      tieneHijos: false, numHijos: "", genero: "", nacimiento: "", curp: "",
     },
     laboral: {
       numEmpleado: "", departamento: "", jefe: "", contrato: "", jornada: "",
@@ -305,6 +306,7 @@ export default function EmployeeForm({
     if (!personal.apPaterno.trim()) return { tab: 0, message: "El apellido paterno es obligatorio." };
     if (!isValidMexicanPhone(`${personal.lada}${phone}`)) return { tab: 0, message: "El teléfono debe ser un número mexicano válido de 10 dígitos." };
     if (personal.correoPersonal && !/^\S+@\S+\.\S+$/.test(personal.correoPersonal)) return { tab: 0, message: "El correo personal no es válido." };
+    if (personal.curp && !/^[A-Z][AEIOUX][A-Z]{2}\d{2}(0[1-9]|1[0-2])([0-2]\d|3[01])[HM](AS|BC|BS|CC|CL|CM|CS|CH|DF|DG|GT|GR|HG|JC|MC|MN|MS|NT|NL|OC|PL|QT|QR|SP|SL|SR|TC|TS|TL|VZ|YN|ZS|NE)[B-DF-HJ-NP-TV-Z]{3}[A-Z0-9]\d$/.test(personal.curp.trim().toUpperCase())) return { tab: 0, message: "La CURP debe tener 18 caracteres y un formato válido." };
     if (!details.laboral.numEmpleado.trim()) return { tab: 1, message: "El número de empleado es obligatorio para el registro de asistencia." };
     if (!role.trim()) return { tab: 1, message: "Indica el puesto del empleado." };
     if (!isValidCurp(curp)) return { tab: 1, message: "Indica una CURP válida de 18 caracteres para el registro electrónico de jornada." };
@@ -433,6 +435,7 @@ export default function EmployeeForm({
         <Field label="Apellido paterno" required value={personal.apPaterno} onChange={(value) => set("apPaterno", value)} />
         <Field label="Apellido materno" value={personal.apMaterno} onChange={(value) => set("apMaterno", value)} />
         <Field label="Nombre preferido" value={personal.preferido} onChange={(value) => set("preferido", value)} />
+        <Field label="CURP" maxLength={18} placeholder="18 caracteres" value={personal.curp} onChange={(value) => set("curp", value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} />
         <Field label="Correo personal" type="email" value={personal.correoPersonal} onChange={(value) => set("correoPersonal", value)} />
         <div className="sm:col-span-2">
           <span className="mb-1.5 block text-sm font-medium text-gray-700">Teléfono</span>
