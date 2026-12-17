@@ -607,6 +607,8 @@
 .cd-pricing-calculator > p { grid-column:1/-1; margin:0; color:#40577c; font-size:10px; line-height:1.5; }
 .cd-faq-contact { margin-top:25px; color:#40577c; font-size:13px; line-height:1.7; }
 .cd-faq-contact a { display:inline-flex; align-items:center; gap:4px; margin-top:6px; color:#090a0c; font-weight:700; text-decoration:underline!important; text-underline-offset:4px; }
+.cd-share-links { display:flex; flex-wrap:wrap; gap:8px 16px; margin-top:14px; }
+.cd-share-links a { color:#18359a; font-size:12px; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
 .cd-pricing-footnote { color:#40577c; font-weight:600; }
 .reference-landing .hero-art { display:grid; place-items:center; min-height:clamp(400px,46vw,620px); padding:clamp(20px,4vw,54px); overflow:hidden; border-radius:36px; background:radial-gradient(ellipse at 45% 40%,#2c4db4 0,#090a0c 55%,#102672 100%); }
 .hero-clock-showcase { position:relative; isolation:isolate; overflow:hidden; display:grid; grid-template-columns:minmax(190px,1fr) minmax(210px,.9fr); align-items:center; gap:clamp(10px,2vw,28px); width:min(100%,650px); padding:clamp(18px,3vw,38px); border:1px solid #ffffff50; border-radius:34px; background:linear-gradient(145deg,#ffffff20,#ffffff08 35%,#07184950); -webkit-backdrop-filter:blur(28px) saturate(175%); backdrop-filter:blur(28px) saturate(175%); box-shadow:0 28px 70px #07184970,inset 0 1px #ffffff50,inset 0 -1px #f6e91720; }

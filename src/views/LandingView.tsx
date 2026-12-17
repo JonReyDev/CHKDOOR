@@ -31,14 +31,14 @@ export default function LandingView() {
   <header className="site-header">
     <div className="wrap header-inner">
       <a className="brand" href="#inicio">
-        <img src="/landing/chkdor-emblema.png" width="192" height="192" alt="" />
+        <img src="/landing/chkdor-emblema.png" width="192" height="192" alt="CHKDor" />
         <span>CHKDor</span>
       </a>
       <nav className="links" aria-label="Navegación principal">
         <a href="#inicio">Inicio</a>
         <a href="#beneficios">Funciones</a>
         <a href="#precios">Precios</a>
-        <a href="/login">Iniciar sesión</a>
+        <a href="/login?registro=1">Iniciar sesión</a>
         <a className="button" href="#precios">Ver precio y comenzar</a>
       </nav>
     </div>
@@ -126,7 +126,7 @@ export default function LandingView() {
         </div>
       </section>
       <PricingSection href={href} signedIn={false} />
-      <section id="preguntas" className="cd-faq cd-wrap"><div><p className="cd-eyebrow">TODO MÁS CLARO</p><h2>Buenas preguntas.{' '}<br/><span>Respuestas directas.</span></h2><p className="cd-faq-contact">¿Tienes una duda sobre tu operación? <a href="mailto:jreyesdev11@gmail.com?subject=Consulta%20sobre%20CHKDor">Escríbenos <ArrowUpRight size={15}/></a></p></div><div>{faqs.map(([q,a])=><details key={q}><summary>{q}<Plus size={19}/></summary><p>{a}</p></details>)}</div></section>
+      <section id="preguntas" className="cd-faq cd-wrap"><div><p className="cd-eyebrow">TODO MÁS CLARO</p><h2>Buenas preguntas.{' '}<br/><span>Respuestas directas.</span></h2><p className="cd-faq-contact">¿Tienes una duda sobre tu operación? <a href="mailto:jreyesdev11@gmail.com?subject=Consulta%20sobre%20CHKDor">Escríbenos <ArrowUpRight size={15}/></a></p><div className="cd-share-links" aria-label="Compartir CHKDor"><a href="https://wa.me/?text=https%3A%2F%2Fchkdor.web.app%2F" target="_blank" rel="noopener noreferrer">Compartir por WhatsApp</a><a href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fchkdor.web.app%2F" target="_blank" rel="noopener noreferrer">Compartir en LinkedIn</a><a href="https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fchkdor.web.app%2F" target="_blank" rel="noopener noreferrer">Compartir en Facebook</a></div></div><div>{faqs.map(([q,a])=><details key={q}><summary>{q}<Plus size={19}/></summary><p>{a}</p></details>)}</div></section>
       <section className="cd-final"><div className="cd-wrap"><p className="cd-eyebrow">CADA REGISTRO CUENTA. CADA PERSONA TAMBIÉN.</p><h2>Haz espacio para{' '}<br/><em>lo que sigue.</em></h2><p>Empieza a organizar la asistencia de tu empresa con CHKDor.</p><a className="cd-button cd-button-light" href={href}>{cta}<ArrowUpRight size={20}/></a></div><span className="cd-final-clock" aria-hidden="true"><Clock3/></span></section>
     </div>
   </main>
