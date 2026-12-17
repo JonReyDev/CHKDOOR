@@ -97,7 +97,7 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
     setLoadError("");
     try {
       const [employees, profiles] = await Promise.all([
-        allRows<Employee>((from,to)=>supabase.from("employees").select("id,organization_id,name,phone,pin,active,is_demo,role,created_at,whatsapp_opt_in_at,whatsapp_opt_in_source").eq("organization_id",organizationId).order("name").order("id").range(from,to)),
+        allRows<Employee>((from,to)=>supabase.from("employees").select("id,organization_id,name,phone,pin,active,is_demo,role,employee_number,curp,department,work_center_id,created_at,updated_at,whatsapp_opt_in_at,whatsapp_opt_in_source").eq("organization_id",organizationId).order("name").order("id").range(from,to)),
         allRows<{employee_id:string;details:{laboral?:{departamento?:string}}|null}>((from,to)=>supabase.from("employee_profiles").select("employee_id,details").eq("organization_id",organizationId).order("employee_id").range(from,to)),
       ]);
       const departments = new Map(profiles.map(profile=>[profile.employee_id,profile.details?.laboral?.departamento?.trim()??""]));
@@ -147,7 +147,7 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
   }, [organizationId, welcomeFeedback?.deliveryStatus, welcomeFeedback?.messageId, welcomeFeedback?.trackingError]);
 
   const filtered = employees.filter((e) => {
-    const matchesSearch = e.name.toLowerCase().includes(search.toLowerCase()) || e.phone.includes(search) || e.role.toLowerCase().includes(search.toLowerCase());
+    const matchesSearch = e.name.toLowerCase().includes(search.toLowerCase()) || e.phone.includes(search) || e.role.toLowerCase().includes(search.toLowerCase()) || (e.curp ?? "").toLowerCase().includes(search.toLowerCase());
     const matchesStatus = statusFilter === "todos" || (statusFilter === "activos" ? e.active : !e.active);
     return matchesSearch && matchesStatus;
   });
@@ -198,8 +198,8 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
     if (loading || loadError) return;
     const csvCell = (value: unknown) => `"${String(value ?? "").replace(/^[=+@\-\t\r]/, "'$&").replace(/"/g, '""')}"`;
     const rows = [
-      ["Nombre", "Puesto", "WhatsApp", "Estado"],
-      ...filtered.map((employee) => [employee.name, employee.role, employee.phone, employee.active ? "Activo" : "Baja"]),
+      ["Nombre", "Puesto", "CURP", "WhatsApp", "Estado"],
+      ...filtered.map((employee) => [employee.name, employee.role, employee.curp ?? "", employee.phone, employee.active ? "Activo" : "Baja"]),
     ];
     const file = new Blob(["\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(file);
@@ -213,8 +213,8 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
   function exportEmployeeWorkbook() {
     if (loading || loadError) return;
     const xmlEscape = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-    const headers = ["Nombre", "Puesto", "WhatsApp", "Estado"];
-    const rows: unknown[][] = [headers, ...filtered.map((employee) => [employee.name, employee.role, employee.phone, employee.active ? "Activo" : "Baja"])];
+    const headers = ["Nombre", "Puesto", "CURP", "WhatsApp", "Estado"];
+    const rows: unknown[][] = [headers, ...filtered.map((employee) => [employee.name, employee.role, employee.curp ?? "", employee.phone, employee.active ? "Activo" : "Baja"])];
     const columnName = (index: number) => { let value = index + 1, name = ""; while (value) { const remainder = (value - 1) % 26; name = String.fromCharCode(65 + remainder) + name; value = Math.floor((value - 1) / 26); } return name; };
     const sheetRows = rows.map((row, rowIndex) => `<row r="${rowIndex + 1}">${row.map((value, columnIndex) => {
       const ref = `${columnName(columnIndex)}${rowIndex + 1}`;
@@ -226,7 +226,7 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
       "_rels/.rels": strToU8(`<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`),
       "xl/workbook.xml": strToU8(`<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Empleados" sheetId="1" r:id="rId1"/></sheets></workbook>`),
       "xl/_rels/workbook.xml.rels": strToU8(`<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`),
-      "xl/worksheets/sheet1.xml": strToU8(`<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRows}</sheetData><autoFilter ref="A1:D${rows.length}"/></worksheet>`),
+      "xl/worksheets/sheet1.xml": strToU8(`<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRows}</sheetData><autoFilter ref="A1:E${rows.length}"/></worksheet>`),
     };
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([zipSync(files) as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
@@ -347,6 +347,7 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wide px-5 py-3">Empleado</th>
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wide px-5 py-3">Puesto</th>
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wide px-5 py-3">Departamento</th>
+                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wide px-5 py-3 hidden lg:table-cell">CURP</th>
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wide px-5 py-3 hidden sm:table-cell">Teléfono</th>
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wide px-5 py-3">Estado</th>
                   <th className="text-right text-xs font-semibold text-gray-500 uppercase tracking-wide px-5 py-3">Acciones</th>
@@ -368,6 +369,7 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
                     </td>
                     <td className="px-5 py-3.5"><span className="text-sm text-gray-700">{emp.role || "Equipo"}</span></td>
                     <td className="px-5 py-3.5"><span className="text-sm text-gray-700">{(emp as Employee & { department?: string }).department || "—"}</span></td>
+                    <td className="px-5 py-3.5 hidden lg:table-cell"><span className="text-sm text-gray-700">{emp.curp || "—"}</span></td>
                     <td className="px-5 py-3.5 hidden sm:table-cell">
                       <span className="text-sm text-gray-700">{formatPhone(emp.phone)}</span>
                     </td>

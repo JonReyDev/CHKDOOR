@@ -14,6 +14,31 @@ export function isValidMexicanPhone(phone: string): boolean {
   return /^[1-9]\d{9}$/.test(local) && !/^\d*(?:0{10}|1{10}|2{10}|3{10}|4{10}|5{10}|6{10}|7{10}|8{10}|9{10})$/.test(local);
 }
 
+export function normalizeCurp(value: string): string {
+  return value.trim().toUpperCase().replace(/[\s-]/g, "");
+}
+
+const CURP_STATE_CODES = new Set([
+  "AS", "BC", "BS", "CC", "CL", "CM", "CS", "CH", "DF", "DG", "GT", "GR",
+  "HG", "JC", "MC", "MN", "MS", "NT", "NL", "OC", "PL", "QT", "QR", "SP",
+  "SL", "SR", "TC", "TS", "TL", "VZ", "YN", "ZS", "NE",
+]);
+
+export function isValidCurp(value: string): boolean {
+  const curp = normalizeCurp(value);
+  if (!/^[A-ZÑ]{4}\d{6}[HMX][A-Z]{2}[B-DF-HJ-NP-TV-ZÑ]{3}[A-Z0-9]\d$/.test(curp)) return false;
+  if (!CURP_STATE_CODES.has(curp.slice(11, 13))) return false;
+  const month = Number(curp.slice(6, 8));
+  const day = Number(curp.slice(8, 10));
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const alphabet = "0123456789ABCDEFGHIJKLMNÑOPQRSTUVWXYZ";
+  let sum = 0;
+  for (let index = 0; index < 17; index += 1) {
+    sum += alphabet.indexOf(curp[index]) * (18 - index);
+  }
+  return (10 - (sum % 10)) % 10 === Number(curp[17]);
+}
+
 export function formatPhone(phone: string): string {
   const digits = normalizePhoneNumber(phone).replace(/\D/g, "");
   if (!digits) return phone;

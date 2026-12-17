@@ -12,6 +12,7 @@ const detailHeadings = [
   "Fecha (AAAA-MM-DD)",
   "Nombre completo",
   "Identificador único",
+  "CURP",
   "Puesto",
   "Área / cuadrilla",
   "Entrada",

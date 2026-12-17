@@ -4,7 +4,7 @@ import {
   Plus, Trash2, UserMinus, UserPlus, X,
 } from "lucide-react";
 import { getFunctionErrorMessage, supabase, type Employee } from "@/lib/supabase";
-import { isValidMexicanPhone, normalizePhoneNumber } from "@/lib/utils";
+import { isValidCurp, isValidMexicanPhone, normalizeCurp, normalizePhoneNumber } from "@/lib/utils";
 
 type Contact = { nombre: string; parentesco: string; telefono: string; correo: string };
 type Asset = {
@@ -218,6 +218,7 @@ export default function EmployeeForm({
   const [active, setActive] = useState(deactivate ? false : employee?.active ?? true);
   const [demoEmployee, setDemoEmployee] = useState(employee?.is_demo ?? false);
   const [role, setRole] = useState(employee?.role === "Equipo" ? "" : employee?.role ?? "");
+  const [curp, setCurp] = useState(employee?.curp ?? "");
   const [pin, setPin] = useState(employee?.pin ?? "0000");
   const [workCenterId, setWorkCenterId] = useState(employee?.work_center_id ?? "");
   const [workCenters, setWorkCenters] = useState<WorkCenterOption[]>([]);
@@ -306,6 +307,7 @@ export default function EmployeeForm({
     if (personal.correoPersonal && !/^\S+@\S+\.\S+$/.test(personal.correoPersonal)) return { tab: 0, message: "El correo personal no es válido." };
     if (!details.laboral.numEmpleado.trim()) return { tab: 1, message: "El número de empleado es obligatorio para el registro de asistencia." };
     if (!role.trim()) return { tab: 1, message: "Indica el puesto del empleado." };
+    if (!isValidCurp(curp)) return { tab: 1, message: "Indica una CURP válida de 18 caracteres para el registro electrónico de jornada." };
     if (!workCenterId || !workCenters.some((center) => center.id === workCenterId)) return { tab: 1, message: "Asigna un centro de trabajo activo al empleado." };
     if (!details.laboral.ingreso) return { tab: 1, message: "La fecha de ingreso es obligatoria." };
     if (details.laboral.correoLaboral && !/^\S+@\S+\.\S+$/.test(details.laboral.correoLaboral)) return { tab: 1, message: "El correo laboral no es válido." };
@@ -354,6 +356,7 @@ export default function EmployeeForm({
         is_demo: demoEmployee,
         role: role.trim(),
         employee_number: details.laboral.numEmpleado.trim(),
+        curp: normalizeCurp(curp),
         department: details.laboral.departamento.trim(),
         work_center_id: workCenterId,
       };
@@ -361,7 +364,7 @@ export default function EmployeeForm({
       const result = existingId
         ? await supabase.from("employees").update(employeePayload).eq("id", existingId).eq("organization_id", organizationId).select("id").single()
         : await supabase.from("employees").insert({ ...employeePayload, organization_id: organizationId }).select("id").single();
-      if (result.error) throw new Error(result.error.code === "23505" ? "Ya existe un empleado con ese teléfono o número de empleado en esta empresa. Revisa también los empleados inactivos." : result.error.message);
+      if (result.error) throw new Error(result.error.code === "23505" ? "Ya existe un empleado con ese teléfono, número de empleado o CURP en esta empresa. Revisa también los empleados inactivos." : result.error.message);
       const employeeId = result.data.id;
       if (!existingId) setSavedEmployeeId(employeeId);
 
@@ -471,6 +474,7 @@ export default function EmployeeForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Número de empleado" required value={laboral.numEmpleado} onChange={(value) => set("numEmpleado", value)} />
         <Field label="Puesto" required maxLength={100} value={role} onChange={(value) => setRole(value)} />
+        <Field label="CURP" required maxLength={18} placeholder="18 caracteres" value={curp} onChange={(value) => setCurp(normalizeCurp(value))} />
         <Field label="Área / cuadrilla (si aplica)" maxLength={100} value={laboral.departamento} onChange={(value) => set("departamento", value)} />
         <label className="block min-w-0 text-sm font-medium text-gray-700">
           <span className="mb-1.5 block">Centro de trabajo<span className="ml-1 text-red-600">*</span></span>

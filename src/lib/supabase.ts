@@ -40,6 +40,7 @@ export interface Employee {
   active: boolean;
   role: string;
   employee_number: string | null;
+  curp?: string | null;
   department: string;
   is_demo?: boolean;
   work_center_id: string | null;

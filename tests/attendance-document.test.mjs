@@ -29,6 +29,7 @@ test('attendance document includes employer, center, and full period before deta
     ['Periodo', 'Del 2026-11-01 al 2026-11-30'],
   ]);
   assert.deepEqual(rows.at(-1), ['2026-11-30', 'Mariana']);
+  assert.ok(rows[9].includes('CURP'));
 });
 
 test('RFC validation accepts business and individual Mexican formats', () => {
