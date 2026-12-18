@@ -45,7 +45,7 @@ export interface Employee {
   is_demo?: boolean;
   work_center_id: string | null;
   created_at: string;
-  updated_at: string;
+  updated_at?: string;
   whatsapp_opt_in_at?: string | null;
   whatsapp_opt_in_source?: string | null;
 }

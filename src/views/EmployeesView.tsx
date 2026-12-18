@@ -97,7 +97,7 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
     setLoadError("");
     try {
       const [employees, profiles] = await Promise.all([
-        allRows<Employee>((from,to)=>supabase.from("employees").select("id,organization_id,name,phone,pin,active,is_demo,role,employee_number,curp,department,work_center_id,created_at,updated_at,whatsapp_opt_in_at,whatsapp_opt_in_source").eq("organization_id",organizationId).order("name").order("id").range(from,to)),
+        allRows<Employee>((from,to)=>supabase.from("employees").select("id,organization_id,name,phone,pin,active,is_demo,role,employee_number,curp,department,work_center_id,created_at,whatsapp_opt_in_at,whatsapp_opt_in_source").eq("organization_id",organizationId).order("name").order("id").range(from,to)),
         allRows<{employee_id:string;details:{laboral?:{departamento?:string}}|null}>((from,to)=>supabase.from("employee_profiles").select("employee_id,details").eq("organization_id",organizationId).order("employee_id").range(from,to)),
       ]);
       const departments = new Map(profiles.map(profile=>[profile.employee_id,profile.details?.laboral?.departamento?.trim()??""]));
