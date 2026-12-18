@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight, Clock3, MessageCircle, CheckCheck, CalendarDays, FileText, Plus, Check } from 'lucide-react';
+import { ArrowUpRight, Clock3, MessageCircle, CheckCheck, CalendarDays, FileText, Plus, Check, RotateCcw, Eye } from 'lucide-react';
 import SpotlightCard from '@/components/react-bits/SpotlightCard';
 import PricingSection from '@/components/PricingSection';
 import HeroClockShowcase from '@/components/HeroClockShowcase';
@@ -21,8 +21,50 @@ const faqs = [
   ['¿Puedo organizar distintos horarios?', 'Sí. El panel permite crear horarios y asignar turnos por colaborador. También puedes revisar incidencias, pausas, horas extra y exportar reportes.'],
   ['¿Esta demostración registra asistencia real?', 'No. La conversación de esta página es una simulación local con datos ficticios. No envía mensajes por WhatsApp ni guarda registros de personal.'],
 ];
+
+const simSteps = [
+  { send: 'ENTRADA', time: '08:02', reply: 'Entrada registrada a las 08:02. ¡Buen día, María! Tu jornada quedó abierta.' },
+  { send: 'COMIDA', time: '13:00', reply: 'Hora de comida registrada a las 13:00. Cuando regreses, escribe REGRESO.' },
+  { send: 'REGRESO', time: '14:00', reply: 'Regreso registrado a las 14:00. Pausa de comida: 1 h 00 min.' },
+  { send: 'MIS REGISTROS', time: '16:40', reply: 'Tus registros de hoy (ejemplo): entrada 08:02, comida 13:00–14:00. Si algo no coincide, puedes pedir aclaración desde aquí.' },
+  { send: 'SALIDA', time: '17:05', reply: 'Salida registrada a las 17:05. Jornada de ejemplo: 8 h 03 min, con 1 h de comida. ¡Hasta mañana, María!' },
+];
+function WhatsAppSimulator() {
+  const [step, setStep] = useState(0);
+  const [boss, setBoss] = useState(false);
+  const done = step >= simSteps.length;
+  return <div className="cd-product-demo">
+    <div className="cd-chat">
+      <div className="cd-chat-head"><img className="cd-chat-logo" src="/landing/chkdor-emblema.png" width="76" height="76" alt="" /><div><strong>CHKDor</strong><small>Simulador · María, equipo de ventas (ejemplo)</small></div><MessageCircle size={20}/></div>
+      <div className="cd-chat-body" aria-live="polite">
+        <span className="cd-today">EJEMPLO DE JORNADA · DATOS FICTICIOS</span>
+        <div className="cd-bubble cd-bot">Hola, María. Escribe ENTRADA para abrir tu jornada, o toca el botón de abajo.<small>08:00</small></div>
+        {simSteps.slice(0, step).map((m) => <div key={m.send} className="cd-sim-pair">
+          <div className="cd-bubble cd-user">{m.send}<small>{m.time} <CheckCheck size={13}/></small></div>
+          <div className="cd-bubble cd-bot">{m.reply}<small>{m.time}</small></div>
+        </div>)}
+        {done && <div className="cd-bubble cd-bot">Así de simple checa tu equipo. Sin otra app que instalar.<small>17:05</small></div>}
+      </div>
+      <div className="cd-chat-actions cd-sim-actions">
+        {!done
+          ? <button onClick={() => setStep(step + 1)}>Enviar “{simSteps[step].send}”<ArrowUpRight size={15}/></button>
+          : <button onClick={() => { setStep(0); setBoss(false); }}><RotateCcw size={15}/> Probar otra vez</button>}
+        <button aria-pressed={boss} onClick={() => setBoss(!boss)}><Eye size={15}/> {boss ? 'Ocultar vista del jefe' : 'Ver como jefe'}</button>
+      </div>
+    </div>
+    {boss && <div className="cd-boss-view" aria-live="polite">
+      <p className="cd-eyebrow">VISTA DEL JEFE · EJEMPLO</p>
+      <table>
+        <thead><tr><th>Empleado</th><th>Entrada</th><th>Comida</th><th>Salida</th><th>Horas</th></tr></thead>
+        <tbody><tr><td>María (ejemplo)</td><td>{step > 0 ? '08:02' : '—'}</td><td>{step > 2 ? '13:00–14:00' : step > 1 ? '13:00–…' : '—'}</td><td>{step > 4 ? '17:05' : '—'}</td><td>{step > 4 ? '8 h 03 min' : 'En curso'}</td></tr></tbody>
+      </table>
+      <p>El registro formal se exporta en CSV, JSON y PDF, con datos de la empresa, CURP, horas ordinarias y extraordinarias e incidencias.</p>
+    </div>}
+    <div className="cd-demo-caption"><span className="cd-dot"/> SIMULACIÓN EN TU NAVEGADOR · NO GUARDA DATOS NI ENVÍA MENSAJES</div>
+  </div>;
+}
+
 export default function LandingView() {
-  const [action, setAction] = useState<'Entrada' | 'Salida'>('Entrada');
   const motionRoot = useBrandMotion();
   const href = '/login?registro=1';
   const cta = 'Comenzar con mi equipo';
@@ -62,8 +104,8 @@ export default function LandingView() {
       <section id="beneficios" className="cd-section cd-wrap"><div className="cd-section-head"><p className="cd-eyebrow">LA DIFERENCIA CHKDOR</p><h2>Orden para tu empresa.{' '}<br/><span>Facilidad para tu equipo.</span></h2><p>Del primer registro al cierre de la jornada, reúne lo que necesitas para entender la asistencia de tu personal.</p></div>
         <div className="cd-features">{functions.map(({icon:Icon,n,title,text})=><SpotlightCard key={n} className="cd-feature-card" theme="light" spotlightColor="#45a6cf" proximity={0} intensity={0.3} grain={0}><div className="cd-feature-top"><Icon size={28}/><span>{n}</span></div><h3>{title}</h3><p>{text}</p></SpotlightCard>)}</div>
       </section>
-      <section id="demo" className="cd-demo-section"><div className="cd-wrap cd-demo-grid"><div><p className="cd-eyebrow">FAMILIAR PARA ELLOS. ÚTIL PARA TI.</p><h2>Una conversación.{' '}<br/><span>Una jornada más clara.</span></h2><p>Tu personal registra su entrada o salida por WhatsApp. La información se reúne en el panel para que puedas revisarla.</p><div className="cd-demo-note"><MessageCircle size={22}/><p>Prueba los botones de esta conversación.{' '}<br/><strong>Es una simulación, sin registros reales.</strong></p></div><a className="cd-text-link" href={href}>Conocer el panel<ArrowUpRight size={18}/></a></div>
-        <div className="cd-product-demo"><div className="cd-chat"><div className="cd-chat-head"><div className="cd-chat-avatar"><Clock3 size={22}/></div><div><strong>CHKDor</strong><small>Demostración interactiva</small></div><MessageCircle size={20}/></div><div className="cd-chat-body"><span className="cd-today">EJEMPLO DE JORNADA</span><div className="cd-bubble cd-bot">Hola, Alex. Registra tu entrada o salida para continuar tu jornada.<small>08:00</small></div><div className="cd-bubble cd-user">{action}<small>{action === 'Entrada' ? '08:02' : '17:05'} <CheckCheck size={13}/></small></div><div className="cd-bubble cd-bot" aria-live="polite">{action === 'Entrada' ? 'Tu entrada quedó registrada a las 08:02. ¡Buen día, Alex!' : 'Tu salida quedó registrada a las 17:05. ¡Hasta pronto, Alex!'}<small>{action === 'Entrada' ? '08:02' : '17:05'}</small></div></div><div className="cd-chat-actions">{(['Entrada','Salida'] as const).map(a=><button key={a} aria-pressed={action===a} onClick={()=>setAction(a)}>{a}<ArrowUpRight size={15}/></button>)}</div></div><div className="cd-demo-caption"><span className="cd-dot"/> DATOS FICTICIOS · SOLO PARA EXPLORAR</div></div>
+      <section id="demo" className="cd-demo-section"><div className="cd-wrap cd-demo-grid"><div><p className="cd-eyebrow">FAMILIAR PARA ELLOS. ÚTIL PARA TI.</p><h2>Una conversación.{' '}<br/><span>Una jornada más clara.</span></h2><p>Tu personal checa entrada, comida, regreso y salida por WhatsApp, y puede consultar sus registros con MIS REGISTROS. Tú lo ves todo en el panel, con reportes y registro formal exportable.</p><div className="cd-demo-note"><MessageCircle size={22}/><p>Prueba el simulador completo: entrada, comida, regreso, MIS REGISTROS y salida.{' '}<br/><strong>Es una simulación, sin registros reales.</strong></p></div><div className="cd-demo-ctas"><a className="cd-button" href="https://wa.me/525540189739?text=Hola%2C%20quiero%20una%20demo%20de%20CHKDor" target="_blank" rel="noopener noreferrer">Pedir demo por WhatsApp<ArrowUpRight size={18}/></a><a className="cd-text-link" href={href}>Conocer el panel<ArrowUpRight size={18}/></a></div></div>
+        <WhatsAppSimulator />
       </div></section>
       <section id="como-funciona" className="cd-onboarding">
         <div className="cd-wrap cd-onboarding-inner">
@@ -94,7 +136,7 @@ export default function LandingView() {
         <div className="cd-section-head"><p className="cd-eyebrow">ASISTENCIA QUE SE ENTIENDE</p><h2>Un reloj checador por WhatsApp para tu operación.</h2><p>CHKDor ayuda a reunir los registros de asistencia en un mismo espacio. El personal utiliza WhatsApp para enviar sus movimientos y la administración consulta la información desde el panel web. Así, cada equipo puede organizar su jornada con un proceso conocido y una referencia común.</p></div>
         <div className="cd-operation-grid">
           <article><h3>Para administración y Recursos Humanos</h3><p>Consulta entradas y salidas, revisa los horarios asignados y localiza las incidencias que requieren seguimiento. Tener los registros organizados permite preparar la revisión de una jornada sin reunir conversaciones o capturas por separado. Si falta una salida, puedes identificar el registro pendiente y aclararlo con la persona correspondiente antes de interpretar el resultado.</p></article>
-          <article><h3>Para personal en campo y distintas ubicaciones</h3><p>Cuando el equipo trabaja fuera de una oficina, una conversación de WhatsApp puede facilitar el registro de su entrada y salida. Cada colaborador debe estar dado de alta y conocer los mensajes que utiliza la empresa. Para este flujo no necesita instalar una aplicación adicional de CHKDor; sí necesita acceso a WhatsApp y conexión para enviar sus mensajes.</p></article>
+          <article><h3>Para equipos que no están en una sola oficina</h3><p>Cuando el equipo trabaja fuera de una oficina, una conversación de WhatsApp puede facilitar el registro de su entrada y salida, sin aparatos especiales en la puerta. Cada colaborador debe estar dado de alta y conocer los mensajes que utiliza la empresa. Para este flujo no necesita instalar una aplicación adicional de CHKDor; sí necesita acceso a WhatsApp y conexión para enviar sus mensajes.</p></article>
           <article><h3>Para revisar horas e incidencias con contexto</h3><p>Los horarios y los registros ayudan a entender cómo se desarrolló la jornada. Revisa las horas laboradas y las incidencias antes de tomar decisiones administrativas. Un registro incompleto necesita aclaración: la ausencia de una checada, por sí sola, no demuestra que una persona haya faltado. CHKDor permite consultar la información para acompañar esa revisión.</p></article>
           <article><h3>Para comenzar con una empresa piloto</h3><p>Prepara la lista de colaboradores, sus horarios y la zona horaria de la operación. Configura el canal de WhatsApp, realiza una entrada y una salida de prueba y confirma el resultado en el panel. Explica al personal cómo registrar sus movimientos y a quién acudir si encuentra un problema. Después revisa los primeros días con la persona responsable de administrar la asistencia.</p></article>
         </div>
@@ -125,6 +167,7 @@ export default function LandingView() {
           </div>
         </div>
       </section>
+      <section id="registro-electronico" className="cd-section cd-wrap"><div className="cd-section-head"><p className="cd-eyebrow">REGISTRO ELECTRÓNICO DE JORNADA</p><h2>Preparado para lo que piden <span>las disposiciones.</span></h2><p>CHKDor está preparado para el registro electrónico de jornada: identifica a cada persona con nombre, CURP y puesto, documenta entradas, salidas, pausas e incidencias, calcula horas ordinarias y extraordinarias, y permite que cada trabajador consulte sus registros y pida aclaración o corrección dentro de los 15 días siguientes a su marcación. El registro formal por centro de trabajo se exporta en CSV, JSON y PDF con los datos de tu empresa.</p><p>La obligación de llevar este registro entra por etapas según el tamaño de la empresa y empieza en centros de trabajo de 11 o más colaboradores. Empezar antes te deja el proceso listo y a tu equipo acostumbrado, sin papel.</p></div></section>
       <PricingSection href={href} signedIn={false} />
       <section id="preguntas" className="cd-faq cd-wrap"><div><p className="cd-eyebrow">TODO MÁS CLARO</p><h2>Buenas preguntas.{' '}<br/><span>Respuestas directas.</span></h2><p className="cd-faq-contact">¿Tienes una duda sobre tu operación? <a href="mailto:jreyesdev11@gmail.com?subject=Consulta%20sobre%20CHKDor">Escríbenos <ArrowUpRight size={15}/></a></p><div className="cd-share-links" aria-label="Compartir CHKDor"><a href="https://wa.me/?text=https%3A%2F%2Fchkdor.web.app%2F" target="_blank" rel="noopener noreferrer">Compartir por WhatsApp</a><a href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fchkdor.web.app%2F" target="_blank" rel="noopener noreferrer">Compartir en LinkedIn</a><a href="https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fchkdor.web.app%2F" target="_blank" rel="noopener noreferrer">Compartir en Facebook</a></div></div><div>{faqs.map(([q,a])=><details key={q}><summary>{q}<Plus size={19}/></summary><p>{a}</p></details>)}</div></section>
       <section className="cd-final"><div className="cd-wrap"><p className="cd-eyebrow">CADA REGISTRO CUENTA. CADA PERSONA TAMBIÉN.</p><h2>Haz espacio para{' '}<br/><em>lo que sigue.</em></h2><p>Empieza a organizar la asistencia de tu empresa con CHKDor.</p><a className="cd-button cd-button-light" href={href}>{cta}<ArrowUpRight size={20}/></a></div><span className="cd-final-clock" aria-hidden="true"><Clock3/></span></section>
