@@ -223,7 +223,6 @@ export default function EmployeeForm({
   const [fullName, setFullName] = useState(employee?.name ?? "");
   const [role, setRole] = useState(employee?.role === "Equipo" ? "" : employee?.role ?? "");
   const [curp, setCurp] = useState(employee?.curp ?? "");
-  const [pin, setPin] = useState(employee?.pin ?? "0000");
   const [workCenterId, setWorkCenterId] = useState(employee?.work_center_id ?? "");
   const [workCenters, setWorkCenters] = useState<WorkCenterOption[]>([]);
   const [workCenterLoadError, setWorkCenterLoadError] = useState("");
@@ -354,7 +353,7 @@ export default function EmployeeForm({
       const employeePayload = {
         name: cleanFullName,
         phone: cleanPhone,
-        pin: pin.trim() || "0000",
+        pin: employee?.pin ?? "0000",
         active,
         is_demo: demoEmployee,
         role: role.trim(),
@@ -472,7 +471,6 @@ export default function EmployeeForm({
             {employee?.whatsapp_opt_in_at && <p className="mt-2 text-xs text-gray-500">Consentimiento registrado el {new Date(employee.whatsapp_opt_in_at).toLocaleString("es-MX")}.</p>}
           </div>
           <Field label="Número de empleado" required value={laboral.numEmpleado} onChange={(value) => setLaboral("numEmpleado", value)} />
-          <Field label="PIN de checador" inputMode="numeric" maxLength={4} value={pin} onChange={(value) => setPin(value.replace(/\D/g, ""))} />
           <div className="flex items-center justify-between rounded-xl bg-gray-50 px-4 py-3 sm:col-span-2">
             <div>
               <p className="text-sm font-medium text-gray-800">Empleado activo</p>
@@ -489,8 +487,6 @@ export default function EmployeeForm({
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Fecha de ingreso" required type="date" value={laboral.ingreso} onChange={(value) => setLaboral("ingreso", value)} />
           <Field label="Área / cuadrilla (si aplica)" maxLength={100} value={laboral.departamento} onChange={(value) => setLaboral("departamento", value)} />
-          <SelectField label="Jornada" value={laboral.jornada} onChange={(value) => setLaboral("jornada", value)} placeholder="Selecciona una opción" options={["Tiempo completo", "Medio tiempo", "Por horas"]} />
-          <SelectField label="Modalidad" value={laboral.modalidad} onChange={(value) => setLaboral("modalidad", value)} placeholder="Selecciona una opción" options={["Presencial", "Remoto", "Híbrido"]} />
         </div>
       </SectionCard>
     </div>;

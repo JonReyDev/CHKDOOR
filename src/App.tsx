@@ -5,7 +5,7 @@ import LiveClock from "@/components/LiveClock";
 import PlanMenuCard from "@/components/PlanMenuCard";
 import { lazy, Suspense, useEffect, useState } from "react";
 import {
-  LayoutDashboard, Users, Clock, FileText, Building2, CalendarDays, ShieldAlert,
+  LayoutDashboard, Users, Clock, FileText, Building2,
   Menu, X, LogOut, Plus, AlertTriangle, Settings,
 } from "lucide-react";
 const PlatformAdminView = lazy(() => import("@/views/PlatformAdminView"));
@@ -13,28 +13,22 @@ const DashboardView = lazy(() => import("@/views/DashboardView"));
 const EmployeesView = lazy(() => import("@/views/EmployeesView"));
 const RecordsView = lazy(() => import("@/views/RecordsView"));
 const IncidentsView = lazy(() => import("@/views/IncidentsView"));
-const AbsencesView = lazy(() => import("@/views/AbsencesView"));
 const ReportsView = lazy(() => import("@/views/ReportsView"));
 const SchedulesView = lazy(() => import("@/views/SchedulesView"));
 const CompanySettingsView = lazy(() => import("@/views/CompanySettingsView"));
-const CompanyAudit = lazy(() => import("@/views/CompanyAudit"));
 import AuthView from "@/views/AuthView";
 import LandingView from "@/views/LandingView";
 import OrganizationSetupView, { type Organization } from "@/views/OrganizationSetupView";
 import { hasSupabaseClientConfig, supabase } from "@/lib/supabase";
 
-type Tab = "dashboard" | "attendance" | "irregular" | "employees" | "schedules" | "incidents" | "absences" | "overtime" | "reports" | "audit" | "company";
+type Tab = "dashboard" | "attendance" | "employees" | "schedules" | "incidents" | "reports" | "company";
 
 const navItems: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "dashboard", label: "Resumen", icon: LayoutDashboard },
   { id: "attendance", label: "Registros", icon: FileText },
-  { id: "irregular", label: "Registros irregulares", icon: ShieldAlert },
-  { id: "absences", label: "Ausencias", icon: CalendarDays },
   { id: "incidents", label: "Incidencias", icon: AlertTriangle },
   { id: "schedules", label: "Horarios", icon: Clock },
-  { id: "overtime", label: "Horas extras", icon: Clock },
   { id: "reports", label: "Reportes", icon: FileText },
-  { id: "audit", label: "Aclaraciones", icon: FileText },
   { id: "employees", label: "Empleados", icon: Users },
   { id: "company", label: "Configuración", icon: Settings },
 ];
@@ -42,6 +36,7 @@ const navItems: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
 function App() {
   const [active, setActive] = useState<Tab>("dashboard");
   const [activeSection, setActiveSection] = useState("Resumen");
+  const [reportsOvertime, setReportsOvertime] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sessionUser, setSessionUser] = useState<{ id: string; email?: string; companyName?: string; fullName?: string; requestedPlan?: string } | null>(null);
   const [showLogin, setShowLogin] = useState(() => ["/login", "/plataforma"].includes(window.location.pathname));
@@ -144,21 +139,18 @@ function App() {
   const companyView = (organizationId: string) => {
     const premium = (content: React.ReactNode) => <PremiumGate organizationId={organizationId} onConfigure={() => { setActive("company"); setActiveSection("Configuración"); }}>{content}</PremiumGate>;
     switch (active) {
-      case "dashboard": return <DashboardView onViewOvertime={() => { setOrganizationId(organizationId); localStorage.setItem("chkdoor-selected-organization-v1", organizationId); setActive("overtime"); setActiveSection("Horas extras"); }} onViewRecords={() => { setActive("attendance"); setActiveSection("Registros"); }} key={organizationId} organizationId={organizationId} timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />;
-      case "attendance": case "irregular": return null;
+      case "dashboard": return <DashboardView onViewOvertime={() => { setOrganizationId(organizationId); localStorage.setItem("chkdoor-selected-organization-v1", organizationId); setReportsOvertime(true); setActive("reports"); setActiveSection("Reportes"); }} onViewRecords={() => { setActive("attendance"); setActiveSection("Registros"); }} key={organizationId} organizationId={organizationId} timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />;
+      case "attendance": return null;
       case "employees": return <EmployeesView key={organizationId} organizationId={organizationId} />;
       case "schedules": return <SchedulesView timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} key={organizationId} organizationId={organizationId} />;
       case "incidents": return premium(<IncidentsView key={organizationId} organizationId={organizationId} timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />);
-      case "absences": return premium(<AbsencesView key={organizationId} organizationId={organizationId} timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />);
-      case "overtime": return premium(<ReportsView timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} key={organizationId} organizationId={organizationId} overtimeOnly />);
-      case "reports": return premium(<ReportsView timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} key={organizationId} organizationId={organizationId} />);
-      case "audit": return premium(<CompanyAudit key={organizationId} organizationId={organizationId} />);
+      case "reports": return premium(<ReportsView timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} key={organizationId} organizationId={organizationId} overtimeOnly={reportsOvertime} />);
       case "company": return <CompanySettingsView key={organizationId} organizationId={organizationId} organizationName={organizations.find((org) => org.id === organizationId)?.name ?? ""} archived={Boolean(organizations.find((org) => org.id === organizationId)?.archived_at)} onLifecycleChanged={(action) => { setOrganizations((current) => action === "delete" ? current.filter((org) => org.id !== organizationId) : current.map((org) => org.id === organizationId ? { ...org, archived_at: action === "archive" ? new Date().toISOString() : null } : org)); setOrganizationId("all"); localStorage.setItem("chkdoor-selected-organization-v1", "all"); }} onOrganizationUpdated={(updated) => setOrganizations((current) => current.map((org) => org.id === updated.id ? { ...org, ...updated } : org))} />;
     }
   };
 
   const currentView = () => {
-    if (active === "attendance" || active === "irregular") return <RecordsView irregularOnly={active === "irregular"} userId={sessionUser.id} organizations={organizations.filter((org) => !org.archived_at || org.id === organizationId)} selectedCompany={organizationId} />;
+    if (active === "attendance") return <RecordsView userId={sessionUser.id} organizations={organizations.filter((org) => !org.archived_at || org.id === organizationId)} selectedCompany={organizationId} />;
     const visible = organizationId === "all" ? organizations.filter((organization) => !organization.archived_at) : organizations.filter((organization) => organization.id === organizationId);
     return <div className="space-y-8">
       {active === "company" && <button type="button" onClick={() => { setShowCreateOrganization(true); }} className="inline-flex items-center gap-2 rounded-xl border border-teal-100 bg-white px-4 py-2.5 text-sm font-medium text-teal-700 hover:bg-teal-50"><Plus className="h-4 w-4" />Agregar empresa</button>}
@@ -200,7 +192,7 @@ function App() {
                 {item.id === "company" && <p className="px-3 pb-2 pt-5 text-[11px] font-semibold uppercase tracking-[.14em] text-gray-400">General</p>}
                 <button
                   aria-current={isActive ? "page" : undefined}
-                  onClick={() => { setActive(item.id); setActiveSection(item.label); setSidebarOpen(false); }}
+                  onClick={() => { setActive(item.id); if (item.id === "reports") setReportsOvertime(false); setActiveSection(item.label); setSidebarOpen(false); }}
                   className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                     isActive
                       ? "bg-teal-50 text-teal-700"
