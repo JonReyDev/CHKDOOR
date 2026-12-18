@@ -68,6 +68,8 @@ export default function ReportsView({ organizationId, timeZone, overtimeOnly = f
   const [restDates, setRestDates] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
+  const [centerAssignReason, setCenterAssignReason] = useState('');
+  const [centerAssigning, setCenterAssigning] = useState(false);
   const [error, setError] = useState('');
   const [revision,setRevision]=useState('0');
   const request = useRef(0);
@@ -273,6 +275,8 @@ export default function ReportsView({ organizationId, timeZone, overtimeOnly = f
   ).map((assignment) => assignment.employee_id));
   for (const incident of incidents) if (incident.work_center_id === selectedCenter?.id) centerEmployeeIds.add(incident.employee_id);
   for (const journey of journeys) if (entryById.get(journey.id)?.work_center_id === selectedCenter?.id && journey.date >= startDate && journey.date <= endDate) centerEmployeeIds.add(journey.employeeId);
+  const uncenteredEntries = entries.filter((entry) => !entry.work_center_id && dateAt(entry.timestamp, timeZone) >= startDate && dateAt(entry.timestamp, timeZone) <= endDate);
+  const uncenteredIncidents = incidents.filter((incident) => !incident.work_center_id && incident.incident_date >= startDate && incident.incident_date <= endDate);
   const formalExportBlockers = [
     endDate >= today ? 'El periodo debe haber terminado antes de emitir el registro formal.' : '',
     !organizationRecord?.legal_name.trim() ? 'Completa la razón social en Configuración.' : '',
@@ -285,8 +289,8 @@ export default function ReportsView({ organizationId, timeZone, overtimeOnly = f
     employees.some((employee) => centerEmployeeIds.has(employee.id) && !employee.employee_number?.trim()) ? 'Completa el número de empleado de todas las personas del centro.' : '',
     employees.some((employee) => centerEmployeeIds.has(employee.id) && (!employee.role.trim() || employee.role === 'Equipo')) ? 'Completa el puesto de todas las personas del centro.' : '',
     employees.some((employee) => centerEmployeeIds.has(employee.id) && !isValidCurp(employee.curp ?? '')) ? 'Completa una CURP válida de todas las personas del centro.' : '',
-    entries.some((entry) => !entry.work_center_id && dateAt(entry.timestamp, timeZone) >= startDate && dateAt(entry.timestamp, timeZone) <= endDate) ? 'Hay movimientos del periodo sin centro capturado; no se puede certificar a qué centro pertenecen.' : '',
-    incidents.some((incident) => !incident.work_center_id && incident.incident_date >= startDate && incident.incident_date <= endDate) ? 'Hay incidencias del periodo sin centro capturado; no se puede certificar a qué centro pertenecen.' : '',
+    uncenteredEntries.length ? 'Hay movimientos del periodo sin centro capturado; no se puede certificar a qué centro pertenecen.' : '',
+    uncenteredIncidents.length ? 'Hay incidencias del periodo sin centro capturado; no se puede certificar a qué centro pertenecen.' : '',
   ].filter(Boolean);
   const periodEmployeeTotals = summarizeJourneysByEmployee(journeys, startDate, endDate);
   const totalsByEmployee = new Map(periodEmployeeTotals.map((total) => [total.employeeId, total]));
@@ -395,6 +399,33 @@ export default function ReportsView({ organizationId, timeZone, overtimeOnly = f
     ];
     downloadCsv(rows, `incidencias-prenomina-${startDate}-${endDate}.csv`);
   }
+  async function assignCenterToUncenteredEntries() {
+    if (!selectedCenter || !uncenteredEntries.length || centerAssignReason.trim().length < 5) return;
+    setCenterAssigning(true); setError('');
+    try {
+      // No se edita el movimiento original (es inmutable): se anexa una
+      // corrección idéntica en tipo y hora, ya con centro, autor y motivo.
+      const rows = uncenteredEntries.map((entry) => ({
+        organization_id: organizationId,
+        employee_id: entry.employee_id,
+        type: entry.type,
+        timestamp: entry.timestamp,
+        source: 'manual',
+        work_center_id: selectedCenter.id,
+        raw_message: entry.raw_message,
+        correction_of_entry_id: entry.id,
+        correction_note: `Asignación histórica de centro de trabajo (${selectedCenter.name}). Motivo: ${centerAssignReason.trim()}`,
+        correction_action: 'replace',
+        break_paid: entry.break_paid ?? true,
+        is_demo: false,
+      }));
+      const result = await supabase.from('clock_entries').insert(rows);
+      if (result.error) throw new Error(result.error.message);
+      setCenterAssignReason('');
+      await load();
+    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo asignar el centro.'); }
+    finally { setCenterAssigning(false); }
+  }
   function exportAttendanceDocument(format: 'csv' | 'json' | 'pdf' = 'csv') {
     if (formalExportBlockers.length || !selectedCenter || !organizationRecord) {
       setError(formalExportBlockers.join(' ') || 'Completa los datos del patrón y del centro antes de exportar.');
@@ -440,6 +471,22 @@ export default function ReportsView({ organizationId, timeZone, overtimeOnly = f
       <button onClick={() => exportAttendanceDocument('json')} disabled={loading || !!error || formalExportBlockers.length > 0} className="rounded-xl bg-indigo-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Exportar registro por centro JSON</button>
       <button onClick={() => exportAttendanceDocument('pdf')} disabled={loading || !!error || formalExportBlockers.length > 0} className="rounded-xl bg-indigo-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Exportar registro por centro PDF</button>
       {formalExportBlockers.length > 0 && <p className="basis-full text-sm text-amber-800">Para habilitar el registro: {formalExportBlockers.join(' ')}</p>}
+      {(uncenteredEntries.length > 0 || uncenteredIncidents.length > 0) && <div className="basis-full rounded-xl border border-amber-200 bg-amber-50 p-4">
+        <h2 className="text-sm font-bold text-amber-900">Movimientos e incidencias sin centro en este periodo</h2>
+        {uncenteredEntries.length > 0 && <>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-amber-900">
+            {uncenteredEntries.map((entry) => <li key={entry.id}>{names.get(entry.employee_id) ?? 'Empleado'} · {{ in: 'Entrada', out: 'Salida', break_start: 'Inicio de pausa', break_end: 'Fin de pausa' }[entry.type]} · {new Date(entry.timestamp).toLocaleString('es-MX', { timeZone })} · sin centro</li>)}
+          </ul>
+          <p className="mt-2 text-xs text-amber-800">Elige arriba el centro correcto, escribe el motivo y asigna. No se borra ni se edita el movimiento original: se guarda una corrección trazable con tu usuario y el motivo.</p>
+          <div className="mt-3 flex flex-wrap items-end gap-3">
+            <label className="text-sm text-amber-900">Motivo de la asignación
+              <input aria-label="Motivo de la asignación de centro" value={centerAssignReason} onChange={(event) => setCenterAssignReason(event.target.value)} maxLength={500} placeholder="Ej. Confirmado con la bitácora del centro" className="mt-1 block w-80 max-w-full rounded-xl border border-amber-300 bg-white px-3 py-2" />
+            </label>
+            <button onClick={() => void assignCenterToUncenteredEntries()} disabled={centerAssigning || !selectedCenter || centerAssignReason.trim().length < 5} className="rounded-xl bg-amber-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{centerAssigning ? 'Asignando…' : `Asignar ${selectedCenter ? selectedCenter.name : 'el centro elegido'} a ${uncenteredEntries.length} movimiento(s)`}</button>
+          </div>
+        </>}
+        {uncenteredIncidents.length > 0 && <p className="mt-3 text-sm text-amber-900">Hay {uncenteredIncidents.length} incidencia(s) sin centro en este periodo: se asignan en la pantalla <strong>Incidencias</strong>, en la sección de revisión de centro, con su motivo.</p>}
+      </div>}
       <p className="basis-full text-xs text-gray-500">La evidencia muestra el origen y el identificador del movimiento. No representa una firma electrónica certificada.</p>
     </section>}
     {error && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-700">{error}</p>}
