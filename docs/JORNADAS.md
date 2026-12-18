@@ -27,7 +27,9 @@ El historial empieza con esta migración. Los registros existentes no reciben au
 
 ## Acceso del trabajador
 
-Se retiró el acceso de trabajadores a la aplicación y a la revisión de jornadas. La ruta anterior `/mi-jornada`, el alta de cuentas vinculadas y sus RPC/políticas se deshabilitan con la migración `20261201230000_remove_worker_journey_access.sql`. Las respuestas históricas se conservan para consulta administrativa en Reportes; no se pueden agregar nuevas respuestas desde la aplicación.
+Se retiró el acceso de trabajadores a la aplicación: la ruta anterior `/mi-jornada`, el alta de cuentas vinculadas y sus RPC/políticas se deshabilitan con la migración `20261201230000_remove_worker_journey_access.sql`. Las respuestas históricas se conservan para consulta administrativa en Reportes.
+
+Consulta y aclaración/corrección del trabajador (Disposición Sexta, DOF 16/12/2026): por WhatsApp, con la identificación individual por número ya existente y código de empresa si el teléfono está en varias. `MIS REGISTROS` lista las marcaciones propias de los últimos 15 días (`MIS REGISTROS DD/MM/AAAA` consulta una fecha). `ACLARAR` y `CORREGIR` abren una captura guiada: elegir el registro de los últimos 15 días, indicar cómo debe quedar (fecha/hora, movimiento o `ANULAR`) y el motivo. La ventana de 15 días desde la marcación se valida en servidor al elegir y al enviar; fuera de plazo no se crea solicitud. La solicitud queda pendiente en Asistencia → «Aclaraciones y correcciones del trabajador»; el administrador aprueba o rechaza con nota. Aprobar una corrección anexa un registro nuevo que sustituye o anula al original con autor y motivo: el original nunca se borra ni se edita. Migración: `20261217130000_worker_record_requests.sql` (aplicarla en Supabase antes de publicar el frontend y redesplegar el webhook `whatsapp-webhook`).
 
 ## WhatsApp
 
@@ -36,6 +38,7 @@ Se retiró el acceso de trabajadores a la aplicación y a la revisión de jornad
 - `PAUSA` / `DESCANSO`: pausa computable por defecto.
 - `PAUSA LIBRE`: pausa no computable, solo cuando la persona puede salir y disponer libremente de ese periodo.
 - `REGRESO` / `REANUDAR` / `FIN PAUSA`: cierre de la pausa; el tiempo vuelve a sumarse hasta `SALIDA`.
+- `MIS REGISTROS`, `ACLARAR`, `CORREGIR`: consulta de registros propios y solicitud de aclaración/corrección dentro de los 15 días siguientes a la marcación; queda pendiente de revisión del administrador.
 
 El simulador y el webhook comparten el intérprete. Un comando desconocido no produce una checada. Los eventos reales exigen el identificador único de Meta; sus reintentos no duplican el movimiento. Las peticiones sin firma HMAC-SHA256 válida no llegan a la base de datos. El estado de recepción no acredita por sí solo que Meta haya entregado la confirmación al teléfono.
 

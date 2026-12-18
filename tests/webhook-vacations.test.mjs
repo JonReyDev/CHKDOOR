@@ -5,7 +5,7 @@ import {createHmac,webcrypto} from 'node:crypto';
 import vm from 'node:vm';
 import ts from 'typescript';
 import {parseAttendanceCommand} from '../supabase/functions/_shared/attendance-command.ts';
-import {checkConfirmation,commandHelp} from '../supabase/functions/_shared/whatsapp-responses.ts';
+import {checkConfirmation,commandHelp,formatWorkerEntry,formatWorkerRecords} from '../supabase/functions/_shared/whatsapp-responses.ts';
 import {normalizePhoneNumber} from '../src/lib/utils.ts';
 function setup({result={status:'ask_start'},fails=false}={}) {
  const calls=[];const sends=[];const punches=[];const handled=new Set();
@@ -13,9 +13,9 @@ function setup({result={status:'ask_start'},fails=false}={}) {
  const db={from(table){const q={select(){return q;},eq(key,value){q[key]=value;return q;},insert(row){if(table==='clock_entries')punches.push(row);q.row=row;return q;},
   async maybeSingle(){if(table==='employees')return {data:employee,error:null};if(table==='whatsapp_help_receipts')return {data:handled.has(q.provider_message_id)?{provider_message_id:q.provider_message_id}:null,error:null};return {data:null,error:null};},
   async single(){return {data:{id:'event'},error:null};},async upsert(){return {error:null};},
- };return q;},async rpc(name,input){calls.push({name,input});if(name==='resolve_whatsapp_employee')return {data:{status:'found',employee},error:null};if(fails)return {data:null,error:{message:'offline'}};handled.add(input.provider_event);return {data:result,error:null};}};
+ };return q;},async rpc(name,input){calls.push({name,input});if(name==='resolve_whatsapp_employee')return {data:{status:'found',employee},error:null};if(name==='whatsapp_worker_records')return {data:{status:'unhandled'},error:null};if(fails)return {data:null,error:{message:'offline'}};handled.add(input.provider_event);return {data:result,error:null};}};
  const source=readFileSync(new URL('../supabase/functions/whatsapp-webhook/index.ts',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replace('export default {','globalThis.app = {');
- const context=vm.createContext({Request,Response,URL,AbortSignal,TextEncoder,TextDecoder,Uint8Array,crypto:webcrypto,parseAttendanceCommand,checkConfirmation,commandHelp,normalizePhoneNumber,
+ const context=vm.createContext({Request,Response,URL,AbortSignal,TextEncoder,TextDecoder,Uint8Array,crypto:webcrypto,parseAttendanceCommand,checkConfirmation,commandHelp,formatWorkerEntry,formatWorkerRecords,normalizePhoneNumber,
   console:{error(){},info(){}},withSupabase(_config,handler){return handler;},Deno:{env:{get(name){return {META_APP_SECRET:'secret',WHATSAPP_ACCESS_TOKEN:'token',WHATSAPP_PHONE_NUMBER_ID:'sender'}[name];}}},
   fetch:async(_url,options)=>{sends.push(JSON.parse(options.body));return Response.json({messages:[{id:'reply'}]});},
  });vm.runInContext(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText,context);

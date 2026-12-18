@@ -2,7 +2,7 @@ import { withSupabase } from "npm:@supabase/server@1";
 import { normalizePhoneNumber } from "../../../src/lib/utils.ts";
 import { parseAttendanceCommand } from "../_shared/attendance-command.ts";
 
-import { checkConfirmation, commandHelp } from "../_shared/whatsapp-responses.ts";
+import { checkConfirmation, commandHelp, formatWorkerEntry, formatWorkerRecords, type WorkerRecordEntry } from "../_shared/whatsapp-responses.ts";
 
 interface MetaWebhookMessage {
   id?: unknown;
@@ -291,7 +291,7 @@ export default {
           }
           const choices = resolved.choices as Array<{ name: string; code: string }>;
           const list = choices.map(choice => `${choice.name}: #${choice.code}`).join("\n");
-          const instructions = `Tu teléfono está registrado en varias empresas o el código no corresponde a una relación activa. Indica la empresa en cada movimiento o solicitud, por ejemplo ENTRADA #${choices[0]?.code ?? "CODIGO"}. También puedes usar SALIDA, PAUSA, PAUSA LIBRE, REANUDAR o VACACIONES con el mismo código.\n${list}${resolved.total > choices.length ? "\nConsulta otros códigos con el administrador de tu empresa." : ""}`;
+          const instructions = `Tu teléfono está registrado en varias empresas o el código no corresponde a una relación activa. Indica la empresa en cada movimiento o solicitud, por ejemplo ENTRADA #${choices[0]?.code ?? "CODIGO"}. También puedes usar SALIDA, PAUSA, PAUSA LIBRE, REANUDAR, VACACIONES, MIS REGISTROS, ACLARAR o CORREGIR con el mismo código.\n${list}${resolved.total > choices.length ? "\nConsulta otros códigos con el administrador de tu empresa." : ""}`;
           const confirmation = await sendTextReply(message.from, instructions);
           if (confirmation.sent && confirmation.messageId) {
             const { error } = await ctx.supabaseAdmin.from("whatsapp_outbound_messages").upsert({ message_id: confirmation.messageId, recipient: phone, action: "company_selection", accepted_at: new Date().toISOString() }, { onConflict: "message_id" });
@@ -315,6 +315,42 @@ export default {
       if (!employee.active) {
         results.push({ phone, status: "ignored", employee: employee.name, reason: "employee_inactive" });
         continue;
+      }
+
+
+      const explicitVacation = /^(?:solicitar\s+)?vacaciones\b/i.test(commandText);
+      const explicitRecords = /^(?:mis registros|consultar(?: mis)? registros|mi jornada|corregir|correcci[oó]n|aclarar|aclaraci[oó]n)\b/i.test(commandText);
+      if (explicitRecords || (!explicitVacation && !parseAttendanceCommand(commandText))) {
+        const { data: recordResult, error: recordError } = await ctx.supabaseAdmin.rpc("whatsapp_worker_records", {
+          target_employee: employee.id, sender_phone: phone, provider_event: message.id,
+          event_at: new Date(messageSeconds * 1000).toISOString(), message_body: commandText,
+        });
+        if (recordError || !recordResult) { results.push({ phone, status: "error", reason: "worker_records_failed" }); continue; }
+        if (["duplicate", "stale"].includes(recordResult.status)) { results.push({ phone, status: "duplicate", reason: "worker_records_already_handled" }); continue; }
+        if (recordResult.status !== "unhandled") {
+          const suffix = companyCode ? ` #${companyCode}` : "";
+          const zone = recordResult.time_zone ?? "America/Mexico_City";
+          const entries = (recordResult.entries ?? []) as WorkerRecordEntry[];
+          const entryLine = recordResult.entry ? formatWorkerEntry(recordResult.entry as WorkerRecordEntry, zone) : "";
+          const messages: Record<string, string> = {
+            records: `${employee.name}, estos son tus registros${recordResult.date ? ` del ${recordResult.date}` : " de los últimos 15 días"}:\n${formatWorkerRecords(entries, zone)}\nPara pedir una aclaración envía ACLARAR${suffix}; para una corrección, CORREGIR${suffix}. Tienes 15 días desde cada marcación.`,
+            ask_entry: `¿De cuál registro pides ${recordResult.kind === "clarification" ? "aclaración" : "corrección"}? Responde solo el número:\n${formatWorkerRecords(entries, zone, true)}\nPara salir envía CANCELAR${suffix}.`,
+            ask_change: `Registro elegido: ${entryLine}. ¿Cómo debe quedar? Responde con la fecha y hora correctas, por ejemplo 16/12/2026 08:05, o SALIDA 16/12/2026 17:30 si también cambia el movimiento. Si el registro no debió existir, responde ANULAR. Para salir envía CANCELAR${suffix}.`,
+            ask_reason: `Cuéntanos el motivo de tu ${recordResult.kind === "clarification" ? "aclaración" : "corrección"} en un mensaje. Quedará pendiente de revisión del administrador; tu registro original no se borra. Para salir envía CANCELAR${suffix}.`,
+            submitted: `${employee.name}, recibimos tu solicitud de ${recordResult.kind === "clarification" ? "aclaración" : "corrección"} del registro ${entryLine}. Quedó pendiente de revisión del administrador de tu empresa; todavía no está aprobada y tu registro original se conserva.`,
+            invalid: `No entendí esa respuesta. Revisa el formato pedido en el mensaje anterior o envía CANCELAR${suffix} para salir y CORREGIR${suffix} para empezar de nuevo.`,
+            expired_window: "Ese registro ya no se puede aclarar o corregir por este medio: el plazo es de 15 días desde la marcación, o el registro ya fue corregido. Contacta al administrador de tu empresa.",
+            no_entries: "No tienes registros de los últimos 15 días para aclarar o corregir. Envía MIS REGISTROS para consultar tus marcaciones.",
+            cancelled: "Se canceló la captura en curso. Las solicitudes ya enviadas no cambian; contacta al administrador si necesitas retirarlas.",
+            unavailable: "No se puede consultar ni solicitar por WhatsApp en este momento. Contacta al administrador de tu empresa para revisar tu acceso.",
+          };
+          const body = messages[recordResult.status];
+          if (!body) { results.push({ phone, status: "error", reason: "unexpected_worker_records_result" }); continue; }
+          const confirmation = await reply(message.from, employee, "worker_records", body, message.id);
+          const replySuppressed = ["consent_required", "opted_out"].includes(confirmation.kind ?? "");
+          results.push({ phone, employee: employee.name, status: confirmation.sent ? "worker_records_received" : replySuppressed ? "worker_records_received_without_reply" : "worker_records_confirmation_failed", reason: replySuppressed ? confirmation.kind : recordResult.status, confirmation });
+          continue;
+        }
       }
 
       const vacationRelated = /^(?:(?:solicitar\s+)?vacaciones\b|cancelar[.!?]*$|[0-9]{1,4}[-/])/i.test(commandText);

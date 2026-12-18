@@ -45,7 +45,7 @@ export interface Employee {
   is_demo?: boolean;
   work_center_id: string | null;
   created_at: string;
-  updated_at: string;
+  updated_at?: string;
   whatsapp_opt_in_at?: string | null;
   whatsapp_opt_in_source?: string | null;
 }
@@ -90,4 +90,24 @@ export interface AttendanceIncident {
   resolved_at: string | null;
   created_at: string;
   employee?: Pick<Employee, "id" | "name" | "phone">;
+}
+
+export interface WorkerRecordRequest {
+  id: string;
+  organization_id: string;
+  employee_id: string;
+  clock_entry_id: string;
+  kind: "clarification" | "correction";
+  requested_action: "clarification" | "replace" | "void";
+  requested_type: "in" | "out" | "break_start" | "break_end" | null;
+  requested_timestamp: string | null;
+  reason: string;
+  status: "pending" | "approved" | "rejected";
+  requested_at: string;
+  deadline_at: string;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  resolution_note: string | null;
+  correction_entry_id: string | null;
+  created_at: string;
 }
