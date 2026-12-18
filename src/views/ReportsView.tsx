@@ -5,7 +5,7 @@ import { allRows } from '@/lib/query';
 import { formatDate, formatHours, isValidCurp, zonedDateTime } from '@/lib/utils';
 import JourneyReviewPanel from '@/views/JourneyReviewPanel';
 import { reportPeriod, summarizeJourneysByEmployee, type ReportPeriodMode } from '@/lib/report-period';
-import { attendanceIncidentCode, buildAttendanceDocumentRows, csvCell, formatBreakSpans, formatReportTime, isMexicanRfc } from '@/lib/attendance-document';
+import { attendanceIncidentCode, buildAttendanceDocumentPdf, buildAttendanceDocumentRows, csvCell, formatBreakSpans, formatReportTime, isMexicanRfc, serializeAttendanceDocumentJson } from '@/lib/attendance-document';
 import { calculateAnnualWorkCalendar } from '@/lib/work-calendar';
 import { INCIDENT_CATALOG, INCIDENT_CATALOG_BY_CODE, type CatalogIncidentCode, type IncidentCatalogEntry } from '@/lib/incident-catalog';
 
@@ -420,12 +420,12 @@ export default function ReportsView({ organizationId, timeZone, overtimeOnly = f
     ];
     downloadCsv(rows, `referencia-anual-${referenceYear}.csv`);
   }
-  function exportAttendanceDocument() {
+  function exportAttendanceDocument(format: 'csv' | 'json' | 'pdf' = 'csv') {
     if (formalExportBlockers.length || !selectedCenter || !organizationRecord) {
       setError(formalExportBlockers.join(' ') || 'Completa los datos del patrón y del centro antes de exportar.');
       return;
     }
-    const rows = buildAttendanceDocumentRows({
+    const header = {
       legalName: organizationRecord.legal_name,
       rfc: organizationRecord.rfc,
       imssEmployerRegistration: organizationRecord.imss_employer_registration,
@@ -433,13 +433,23 @@ export default function ReportsView({ organizationId, timeZone, overtimeOnly = f
       workCenterAddress: selectedCenter.address,
       startDate,
       endDate,
-    }, formalDocumentDetails);
+    };
     const centerSlug = selectedCenter.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    downloadCsv(rows, `registro-asistencia-${centerSlug}-${startDate}-${endDate}.csv`);
+    const baseName = `registro-asistencia-${centerSlug}-${startDate}-${endDate}`;
+    if (format === 'json') {
+      downloadBlob(new Blob([serializeAttendanceDocumentJson(header, formalDocumentDetails)], { type: 'application/json;charset=utf-8' }), `${baseName}.json`);
+    } else if (format === 'pdf') {
+      downloadBlob(new Blob([buildAttendanceDocumentPdf(header, formalDocumentDetails) as BlobPart], { type: 'application/pdf' }), `${baseName}.pdf`);
+    } else {
+      downloadCsv(buildAttendanceDocumentRows(header, formalDocumentDetails), `${baseName}.csv`);
+    }
+  }
+  function downloadBlob(blob: Blob, filename: string) {
+    const url = URL.createObjectURL(blob);
+    const link=document.createElement('a'); link.href=url; link.download=filename; link.click(); URL.revokeObjectURL(url);
   }
   function downloadCsv(rows: unknown[][], filename: string) {
-    const url = URL.createObjectURL(new Blob(['\ufeff'+rows.map((row) => row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
-    const link=document.createElement('a'); link.href=url; link.download=filename; link.click(); URL.revokeObjectURL(url);
+    downloadBlob(new Blob(['\ufeff'+rows.map((row) => row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}), filename);
   }
   return <div className="space-y-6">
     <header><h1 className="font-bold text-gray-900">{overtimeOnly ? 'Horas extras' : 'Reportes de jornada'}</h1><p className="mt-2 text-sm leading-6 text-gray-500">Consulta registros y horas por tramo. El reporte diario separa cada entrada-salida y muestra el descanso aparte; las semanas van de lunes a domingo y las quincenas, del 1 al 15 y del 16 al último día del mes. · {timeZone === 'America/Mexico_City' ? 'Ciudad de México' : timeZone}.</p></header>
@@ -452,7 +462,9 @@ export default function ReportsView({ organizationId, timeZone, overtimeOnly = f
           {workCenters.filter((center) => center.active).map((center) => <option key={center.id} value={center.id}>{center.name}</option>)}
         </select>
       </label>
-      <button onClick={exportAttendanceDocument} disabled={loading || !!error || formalExportBlockers.length > 0} className="rounded-xl bg-indigo-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Exportar registro por centro CSV</button>
+      <button onClick={() => exportAttendanceDocument('csv')} disabled={loading || !!error || formalExportBlockers.length > 0} className="rounded-xl bg-indigo-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Exportar registro por centro CSV</button>
+      <button onClick={() => exportAttendanceDocument('json')} disabled={loading || !!error || formalExportBlockers.length > 0} className="rounded-xl bg-indigo-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Exportar registro por centro JSON</button>
+      <button onClick={() => exportAttendanceDocument('pdf')} disabled={loading || !!error || formalExportBlockers.length > 0} className="rounded-xl bg-indigo-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Exportar registro por centro PDF</button>
       {formalExportBlockers.length > 0 && <p className="basis-full text-sm text-amber-800">Para habilitar el registro: {formalExportBlockers.join(' ')}</p>}
       <p className="basis-full text-xs text-gray-500">La evidencia muestra el origen y el identificador del movimiento. No representa una firma electrónica certificada.</p>
     </section>}
