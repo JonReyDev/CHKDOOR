@@ -1,11 +1,8 @@
-import PremiumGate from "@/components/PremiumGate";
 import BillingPanel from "@/components/BillingPanel";
 import RegistrationSummary from "@/components/RegistrationSummary";
 import { useEffect, useState, type FormEvent } from "react";
 import { Building2, Save, MapPin, Plus, Trash2 } from "lucide-react";
-import CompanyAudit from "@/views/CompanyAudit";
 import CompanyWhatsAppCode from "@/components/CompanyWhatsAppCode";
-import WhatsAppDeliveryStatus from "@/components/WhatsAppDeliveryStatus";
 import { supabase } from "@/lib/supabase";
 
 type WorkCenter = { id: string; organization_id: string; name: string; address: string; active: boolean };
@@ -169,10 +166,8 @@ export default function CompanySettingsView({ organizationId, organizationName, 
           <div className="mt-3 flex gap-3"><button disabled={lifecycleBusy || confirmation !== organizationName} onClick={() => void manageCompany()} className="rounded-xl bg-red-700 px-4 py-2 text-sm text-white disabled:opacity-50">{lifecycleBusy ? "Procesando…" : lifecycleAction === "delete" ? "Confirmar eliminación" : lifecycleAction === "archive" ? "Confirmar archivo" : "Confirmar restauración"}</button><button disabled={lifecycleBusy} onClick={() => setLifecycleAction(null)} className="px-3 text-sm">Cancelar</button></div>
         </div>}
       </section>}
-      <PremiumGate organizationId={organizationId} onConfigure={() => window.scrollTo({ top: 0, behavior: "smooth" })}><CompanyAudit organizationId={organizationId} /></PremiumGate>
       <section className="space-y-5">
         <CompanyWhatsAppCode organizationId={organizationId} />
-        <WhatsAppDeliveryStatus organizationId={organizationId} />
       </section>
       <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
         <h2 className="font-semibold text-gray-900">Días festivos</h2>
