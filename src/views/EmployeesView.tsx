@@ -194,21 +194,6 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
     }
   }
 
-  function exportEmployees() {
-    if (loading || loadError) return;
-    const csvCell = (value: unknown) => `"${String(value ?? "").replace(/^[=+@\-\t\r]/, "'$&").replace(/"/g, '""')}"`;
-    const rows = [
-      ["Nombre", "Puesto", "CURP", "WhatsApp", "Estado"],
-      ...filtered.map((employee) => [employee.name, employee.role, employee.curp ?? "", employee.phone, employee.active ? "Activo" : "Baja"]),
-    ];
-    const file = new Blob(["\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(file);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `reporte-empleados-${new Date().toLocaleDateString("sv-SE")}.csv`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-  }
 
   function exportEmployeeWorkbook() {
     if (loading || loadError) return;
@@ -311,7 +296,7 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
           <h1 className="text-2xl font-bold text-gray-900">Empleados</h1>
           <p className="text-sm text-gray-500 mt-1">Administra a las personas que registran su asistencia. Registra el consentimiento explícito antes de enviar mensajes por WhatsApp.</p>
         </div>
-        <div className="flex flex-wrap gap-2"><button onClick={exportEmployeeWorkbook} disabled={loading || Boolean(loadError) || !filtered.length} className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 disabled:opacity-50">Exportar resultados Excel</button><button onClick={exportEmployees} disabled={loading || Boolean(loadError) || !filtered.length} className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 disabled:opacity-50">Exportar resultados CSV</button><button onClick={() => { setImportError(""); setImportRows([]); setShowImport(true); }} className="inline-flex items-center gap-2 rounded-xl border border-teal-100 bg-white px-4 py-2.5 text-sm font-medium text-teal-700 hover:bg-teal-50"><Upload className="h-4 w-4" />Importar Excel</button><button onClick={() => { setEditing(null); setFormIntent("alta"); setShowForm(true); }} className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-teal-700"><UserPlus className="w-4 h-4" />Alta individual</button></div>
+        <div className="flex flex-wrap gap-2"><button onClick={exportEmployeeWorkbook} disabled={loading || Boolean(loadError) || !filtered.length} className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 disabled:opacity-50">Exportar resultados Excel</button><button onClick={() => { setImportError(""); setImportRows([]); setShowImport(true); }} className="inline-flex items-center gap-2 rounded-xl border border-teal-100 bg-white px-4 py-2.5 text-sm font-medium text-teal-700 hover:bg-teal-50"><Upload className="h-4 w-4" />Importar Excel</button><button onClick={() => { setEditing(null); setFormIntent("alta"); setShowForm(true); }} className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-teal-700"><UserPlus className="w-4 h-4" />Alta individual</button></div>
       </div>
 
       <CompanyWhatsAppCode organizationId={organizationId} />
