@@ -55,12 +55,14 @@ interface EmployeeFormDetails {
   };
 }
 
+// Registro limpio (17 dic 2026): solo lo que pide el Registro Electrónico de
+// la Jornada Laboral, lo necesario para checar y los activos. Los campos que
+// salieron del formulario (datos personales extra, contactos de emergencia y
+// campos personalizados) NO se borran: siguen guardados en details y al
+// guardar se reescribe el objeto completo, sin pisar valores existentes.
 const TAB_NAMES = [
-  "Información personal",
-  "Información laboral",
-  "Contactos de emergencia",
+  "Registro",
   "Activos",
-  "Campos personalizados",
 ] as const;
 
 const COUNTRY_CODES = [
@@ -216,7 +218,9 @@ export default function EmployeeForm({
   });
   const [activeTab, setActiveTab] = useState(0);
   const [active, setActive] = useState(deactivate ? false : employee?.active ?? true);
-  const [demoEmployee, setDemoEmployee] = useState(employee?.is_demo ?? false);
+  // DEMO/QA ya no se muestra en el alta; el valor existente se conserva.
+  const [demoEmployee] = useState(employee?.is_demo ?? false);
+  const [fullName, setFullName] = useState(employee?.name ?? "");
   const [role, setRole] = useState(employee?.role === "Equipo" ? "" : employee?.role ?? "");
   const [curp, setCurp] = useState(employee?.curp ?? "");
   const [pin, setPin] = useState(employee?.pin ?? "0000");
@@ -301,16 +305,15 @@ export default function EmployeeForm({
 
   function validate() {
     const personal = details.personal;
-    if (!personal.nombre.trim()) return { tab: 0, message: "El nombre es obligatorio." };
-    if (!personal.apPaterno.trim()) return { tab: 0, message: "El apellido paterno es obligatorio." };
+    if (!fullName.trim()) return { tab: 0, message: "El nombre completo es obligatorio." };
     if (!isValidMexicanPhone(`${personal.lada}${phone}`)) return { tab: 0, message: "El teléfono debe ser un número mexicano válido de 10 dígitos." };
-    if (personal.correoPersonal && !/^\S+@\S+\.\S+$/.test(personal.correoPersonal)) return { tab: 0, message: "El correo personal no es válido." };
-    if (!details.laboral.numEmpleado.trim()) return { tab: 1, message: "El número de empleado es obligatorio para el registro de asistencia." };
-    if (!role.trim()) return { tab: 1, message: "Indica el puesto del empleado." };
-    if (!isValidCurp(curp)) return { tab: 1, message: "Indica una CURP válida de 18 caracteres para el registro electrónico de jornada." };
-    if (!workCenterId || !workCenters.some((center) => center.id === workCenterId)) return { tab: 1, message: "Asigna un centro de trabajo activo al empleado." };
-    if (!details.laboral.ingreso) return { tab: 1, message: "La fecha de ingreso es obligatoria." };
-    if (details.laboral.correoLaboral && !/^\S+@\S+\.\S+$/.test(details.laboral.correoLaboral)) return { tab: 1, message: "El correo laboral no es válido." };
+    if (!details.laboral.numEmpleado.trim()) return { tab: 0, message: "El número de empleado es obligatorio para el registro de asistencia." };
+    if (!role.trim()) return { tab: 0, message: "Indica el puesto del empleado." };
+    if (!isValidCurp(curp)) return { tab: 0, message: "Indica una CURP válida de 18 caracteres para el registro electrónico de jornada." };
+    if (!workCenterId || !workCenters.some((center) => center.id === workCenterId)) return { tab: 0, message: "Asigna un centro de trabajo activo al empleado." };
+    // hire_date es NOT NULL en employee_profiles: la fecha de ingreso sigue
+    // siendo obligatoria aunque viva en el bloque opcional.
+    if (!details.laboral.ingreso) return { tab: 0, message: "La fecha de ingreso es obligatoria." };
     return null;
   }
 
@@ -344,12 +347,12 @@ export default function EmployeeForm({
       }
 
       const personal = details.personal;
-      const fullName = [
-        personal.nombre, personal.segundoNombre, personal.apPaterno, personal.apMaterno,
-      ].filter((part) => part.trim()).join(" ");
+      // Nombre completo en un solo campo, como lo pide la ley. Las partes
+      // viejas en details.personal se conservan sin pisar.
+      const cleanFullName = fullName.trim().replace(/\s+/g, " ");
       const cleanPhone = normalizePhoneNumber(`${personal.lada}${phone}`);
       const employeePayload = {
-        name: fullName,
+        name: cleanFullName,
         phone: cleanPhone,
         pin: pin.trim() || "0000",
         active,
@@ -423,94 +426,74 @@ export default function EmployeeForm({
     }
   }
 
-  function renderPersonal() {
+  function renderRegistro() {
     const personal = details.personal;
-    const set = <K extends keyof EmployeeFormDetails["personal"]>(key: K, value: EmployeeFormDetails["personal"][K]) => updateSection("personal", key, value);
-    return <SectionCard title="Información personal" subtitle="Datos de identificación y contacto del empleado.">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Nombre" required value={personal.nombre} onChange={(value) => set("nombre", value)} />
-        <Field label="Segundo nombre" value={personal.segundoNombre} onChange={(value) => set("segundoNombre", value)} />
-        <Field label="Apellido paterno" required value={personal.apPaterno} onChange={(value) => set("apPaterno", value)} />
-        <Field label="Apellido materno" value={personal.apMaterno} onChange={(value) => set("apMaterno", value)} />
-        <Field label="Nombre preferido" value={personal.preferido} onChange={(value) => set("preferido", value)} />
-        <Field label="Correo personal" type="email" value={personal.correoPersonal} onChange={(value) => set("correoPersonal", value)} />
-        <div className="sm:col-span-2">
-          <span className="mb-1.5 block text-sm font-medium text-gray-700">Teléfono</span>
-          <div className="flex gap-2">
-            <select aria-label="Código de país" value={personal.lada} onChange={(event) => updatePhonePart("lada", event.target.value)} className="w-40 shrink-0 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20">
-              {COUNTRY_CODES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-            </select>
-            <input type="tel" inputMode="numeric" value={phone} onChange={(event) => updatePhonePart("telefono", event.target.value.replace(/\D/g, ""))} placeholder="Ingrese número de teléfono" className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20" />
-          </div>
-        </div>
-        <div className="sm:col-span-2 rounded-xl border border-gray-200 bg-gray-50 p-4">
-          <label className="flex items-start gap-3 text-sm text-gray-800">
-            <input type="checkbox" checked={whatsappOptIn} onChange={(event) => setWhatsappOptIn(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-gray-300 text-teal-600 focus:ring-teal-500" />
-            <span><strong>Consentimiento de WhatsApp registrado</strong><span className="mt-1 block text-xs text-gray-600">Marca solo si el trabajador ya aceptó explícitamente recibir mensajes por WhatsApp del negocio identificado en el perfil de este número, sobre asistencia, incidencias y avisos operativos. La empresa debe conservar la evidencia del permiso. El trabajador puede enviar BAJA en cualquier momento.</span></span>
-          </label>
-          {whatsappOptIn && <label className="mt-3 block text-sm font-medium text-gray-700">
-            <span className="mb-1.5 block">Origen o referencia de la evidencia</span>
-            <input required maxLength={200} value={whatsappConsentSource} onChange={(event) => setWhatsappConsentSource(event.target.value)} placeholder="Ej. formato firmado, fecha y folio del expediente" className="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20" />
-          </label>}
-          {employee?.whatsapp_opt_in_at && <p className="mt-2 text-xs text-gray-500">Consentimiento registrado el {new Date(employee.whatsapp_opt_in_at).toLocaleString("es-MX")}.</p>}
-        </div>
-        <Field label="Perfil de LinkedIn" type="url" placeholder="https://linkedin.com/in/usuario" value={personal.linkedin} onChange={(value) => set("linkedin", value)} />
-        <SelectField label="Estado civil" value={personal.estadoCivil} onChange={(value) => set("estadoCivil", value)} placeholder="Selecciona una opción" options={["Soltero/a", "Casado/a", "Unión libre", "Divorciado/a", "Viudo/a"]} />
-        <div className="flex items-center gap-3">
-          <input id="employee-has-children" type="checkbox" checked={personal.tieneHijos} onChange={(event) => { set("tieneHijos", event.target.checked); if (!event.target.checked) set("numHijos", ""); }} className="h-4 w-4 rounded border-gray-300 text-teal-600 focus:ring-teal-500" />
-          <label htmlFor="employee-has-children" className="text-sm font-medium text-gray-700">¿Tiene hijos?</label>
-          <input type="number" min={1} value={personal.numHijos} disabled={!personal.tieneHijos} onChange={(event) => set("numHijos", event.target.value)} placeholder="Número" aria-label="Número de hijos" className="w-28 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm disabled:bg-gray-100" />
-        </div>
-        <SelectField label="Género" value={personal.genero} onChange={(value) => set("genero", value)} placeholder="Selecciona una opción" options={["Femenino", "Masculino", "Otro", "Prefiero no decir"]} />
-        <Field label="Fecha de nacimiento" type="date" value={personal.nacimiento} onChange={(value) => set("nacimiento", value)} />
-      </div>
-    </SectionCard>;
-  }
-
-  function renderLaboral() {
     const laboral = details.laboral;
-    const set = <K extends keyof EmployeeFormDetails["laboral"]>(key: K, value: EmployeeFormDetails["laboral"][K]) => updateSection("laboral", key, value);
-    return <SectionCard title="Información laboral" subtitle="Puesto, contrato y datos de jornada.">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Número de empleado" required value={laboral.numEmpleado} onChange={(value) => set("numEmpleado", value)} />
-        <Field label="Puesto" required maxLength={100} value={role} onChange={(value) => setRole(value)} />
-        <Field label="CURP" required maxLength={18} placeholder="18 caracteres" value={curp} onChange={(value) => setCurp(normalizeCurp(value))} />
-        <Field label="Área / cuadrilla (si aplica)" maxLength={100} value={laboral.departamento} onChange={(value) => set("departamento", value)} />
-        <label className="block min-w-0 text-sm font-medium text-gray-700">
-          <span className="mb-1.5 block">Centro de trabajo<span className="ml-1 text-red-600">*</span></span>
-          <select required value={workCenterId} onChange={(event) => setWorkCenterId(event.target.value)} className="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-900">
-            <option value="">Selecciona un centro de trabajo</option>
-            {workCenters.map((center) => <option key={center.id} value={center.id}>{center.name}</option>)}
-          </select>
-          {workCenterLoadError ? <span role="alert" className="mt-1 block text-xs text-red-700">{workCenterLoadError}</span>
-            : !workCenters.length ? <span className="mt-1 block text-xs font-normal text-amber-700">Agrega primero un centro de trabajo en Configuración.</span>
-              : <span className="mt-1 block text-xs font-normal text-gray-500">El centro se registra junto con cada movimiento de asistencia.</span>}
-        </label>
-        <Field label="Jefe directo" value={laboral.jefe} onChange={(value) => set("jefe", value)} />
-        <SelectField label="Tipo de contrato" value={laboral.contrato} onChange={(value) => set("contrato", value)} placeholder="Selecciona una opción" options={["Indeterminado", "Determinado", "Por obra", "Honorarios", "Prácticas"]} />
-        <SelectField label="Jornada" value={laboral.jornada} onChange={(value) => set("jornada", value)} placeholder="Selecciona una opción" options={["Tiempo completo", "Medio tiempo", "Por horas"]} />
-        <Field label="Fecha de ingreso" required type="date" value={laboral.ingreso} onChange={(value) => set("ingreso", value)} />
-        <Field label="Correo laboral" type="email" value={laboral.correoLaboral} onChange={(value) => set("correoLaboral", value)} />
-        <SelectField label="Modalidad" value={laboral.modalidad} onChange={(value) => set("modalidad", value)} placeholder="Selecciona una opción" options={["Presencial", "Remoto", "Híbrido"]} />
-        <Field label="PIN de checador" inputMode="numeric" maxLength={4} value={pin} onChange={(value) => setPin(value.replace(/\D/g, ""))} />
-        <div className="flex items-center justify-between rounded-xl bg-gray-50 px-4 py-3">
-          <div>
-            <p className="text-sm font-medium text-gray-800">Empleado activo</p>
-            <p className="mt-0.5 text-xs text-gray-500">Puede registrar sus entradas y salidas.</p>
-          </div>
-          <button type="button" role="switch" aria-checked={active} aria-label="Empleado activo" onClick={() => setActive(!active)} className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${active ? "bg-teal-600" : "bg-gray-300"}`}>
-            <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${active ? "translate-x-6" : "translate-x-1"}`} />
-          </button>
+    const setLaboral = <K extends keyof EmployeeFormDetails["laboral"]>(key: K, value: EmployeeFormDetails["laboral"][K]) => updateSection("laboral", key, value);
+    return <div className="space-y-5">
+      <SectionCard title="Datos que pide la ley" subtitle="Nombre completo, CURP y puesto o categoría (Registro Electrónico de la Jornada Laboral).">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Nombre completo" required value={fullName} onChange={(value) => setFullName(value)} />
+          <Field label="CURP" required maxLength={18} placeholder="18 caracteres" value={curp} onChange={(value) => setCurp(normalizeCurp(value))} />
+          <Field label="Puesto o categoría" required maxLength={100} value={role} onChange={(value) => setRole(value)} />
+          <label className="block min-w-0 text-sm font-medium text-gray-700">
+            <span className="mb-1.5 block">Centro de trabajo<span className="ml-1 text-red-600">*</span></span>
+            <select required value={workCenterId} onChange={(event) => setWorkCenterId(event.target.value)} className="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-900">
+              <option value="">Selecciona un centro de trabajo</option>
+              {workCenters.map((center) => <option key={center.id} value={center.id}>{center.name}</option>)}
+            </select>
+            {workCenterLoadError ? <span role="alert" className="mt-1 block text-xs text-red-700">{workCenterLoadError}</span>
+              : !workCenters.length ? <span className="mt-1 block text-xs font-normal text-amber-700">Agrega primero un centro de trabajo en Configuración.</span>
+                : <span className="mt-1 block text-xs font-normal text-gray-500">El centro se registra junto con cada movimiento de asistencia.</span>}
+          </label>
         </div>
-        <label className="sm:col-span-2 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
-          <input type="checkbox" checked={demoEmployee} onChange={(event) => setDemoEmployee(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-gray-300 text-amber-600 focus:ring-amber-500" />
-          <span>
-            <span className="block text-sm font-medium text-gray-900">DEMO / QA — Colaborador sintético</span>
-            <span className="mt-0.5 block text-xs text-gray-600">Se conserva activo para pruebas, pero no cuenta en los indicadores del panel.</span>
-          </span>
-        </label>
-      </div>
-    </SectionCard>;
+      </SectionCard>
+
+      <SectionCard title="Para que pueda checar" subtitle="Identificación individual por WhatsApp y datos de acceso.">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <span className="mb-1.5 block text-sm font-medium text-gray-700">WhatsApp<span className="ml-1 text-red-600">*</span></span>
+            <div className="flex gap-2">
+              <select aria-label="Código de país" value={personal.lada} onChange={(event) => updatePhonePart("lada", event.target.value)} className="w-40 shrink-0 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20">
+                {COUNTRY_CODES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+              </select>
+              <input type="tel" inputMode="numeric" value={phone} onChange={(event) => updatePhonePart("telefono", event.target.value.replace(/\D/g, ""))} placeholder="Ingrese número de teléfono" className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20" />
+            </div>
+          </div>
+          <div className="sm:col-span-2 rounded-xl border border-gray-200 bg-gray-50 p-4">
+            <label className="flex items-start gap-3 text-sm text-gray-800">
+              <input type="checkbox" checked={whatsappOptIn} onChange={(event) => setWhatsappOptIn(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-gray-300 text-teal-600 focus:ring-teal-500" />
+              <span><strong>Consentimiento de WhatsApp registrado</strong><span className="mt-1 block text-xs text-gray-600">Marca solo si el trabajador ya aceptó explícitamente recibir mensajes por WhatsApp del negocio identificado en el perfil de este número, sobre asistencia, incidencias y avisos operativos. La empresa debe conservar la evidencia del permiso. El trabajador puede enviar BAJA en cualquier momento.</span></span>
+            </label>
+            {whatsappOptIn && <label className="mt-3 block text-sm font-medium text-gray-700">
+              <span className="mb-1.5 block">Origen o referencia de la evidencia</span>
+              <input required maxLength={200} value={whatsappConsentSource} onChange={(event) => setWhatsappConsentSource(event.target.value)} placeholder="Ej. formato firmado, fecha y folio del expediente" className="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20" />
+            </label>}
+            {employee?.whatsapp_opt_in_at && <p className="mt-2 text-xs text-gray-500">Consentimiento registrado el {new Date(employee.whatsapp_opt_in_at).toLocaleString("es-MX")}.</p>}
+          </div>
+          <Field label="Número de empleado" required value={laboral.numEmpleado} onChange={(value) => setLaboral("numEmpleado", value)} />
+          <Field label="PIN de checador" inputMode="numeric" maxLength={4} value={pin} onChange={(value) => setPin(value.replace(/\D/g, ""))} />
+          <div className="flex items-center justify-between rounded-xl bg-gray-50 px-4 py-3 sm:col-span-2">
+            <div>
+              <p className="text-sm font-medium text-gray-800">Empleado activo</p>
+              <p className="mt-0.5 text-xs text-gray-500">Puede registrar sus entradas y salidas.</p>
+            </div>
+            <button type="button" role="switch" aria-checked={active} aria-label="Empleado activo" onClick={() => setActive(!active)} className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${active ? "bg-teal-600" : "bg-gray-300"}`}>
+              <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${active ? "translate-x-6" : "translate-x-1"}`} />
+            </button>
+          </div>
+        </div>
+      </SectionCard>
+
+      <SectionCard title="Opcional" subtitle="Datos operativos que ayudan a agrupar y conservar el registro.">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Fecha de ingreso" required type="date" value={laboral.ingreso} onChange={(value) => setLaboral("ingreso", value)} />
+          <Field label="Área / cuadrilla (si aplica)" maxLength={100} value={laboral.departamento} onChange={(value) => setLaboral("departamento", value)} />
+          <SelectField label="Jornada" value={laboral.jornada} onChange={(value) => setLaboral("jornada", value)} placeholder="Selecciona una opción" options={["Tiempo completo", "Medio tiempo", "Por horas"]} />
+          <SelectField label="Modalidad" value={laboral.modalidad} onChange={(value) => setLaboral("modalidad", value)} placeholder="Selecciona una opción" options={["Presencial", "Remoto", "Híbrido"]} />
+        </div>
+      </SectionCard>
+    </div>;
   }
 
   function renderRepeatingSection<K extends "contactosEmergencia" | "activos" | "camposPersonalizados">(
@@ -565,30 +548,16 @@ export default function EmployeeForm({
   }
 
   function renderTab() {
-    switch (activeTab) {
-      case 0: return renderPersonal();
-      case 1: return renderLaboral();
-      case 2: return renderRepeatingSection("contactosEmergencia", "Contactos de emergencia", "Personas a quienes contactar en caso de emergencia.", [
-        { key: "nombre", label: "Nombre completo" },
-        { key: "parentesco", label: "Parentesco" },
-        { key: "telefono", label: "Teléfono", type: "tel" },
-        { key: "correo", label: "Correo", type: "email" },
-      ], "Aún no hay contactos de emergencia.");
-      case 3: return renderRepeatingSection("activos", "Activos asignados", "Registra las condiciones al entregar el equipo al empleado y al recibirlo de vuelta. Deja la recepción pendiente hasta su devolución.", [
-        { key: "tipo", label: "Tipo (laptop, celular…)" },
-        { key: "marca", label: "Marca / modelo" },
-        { key: "serie", label: "Número de serie" },
-        { key: "fecha", label: "Fecha de entrega", type: "date" },
-        { key: "observacionesEntrega", label: "Condiciones de entrega al empleado", type: "textarea", placeholder: "Ej. Laptop funcionando, rayón en la tapa y cargador incluido." },
-        { key: "fechaRecepcion", label: "Fecha de recepción / devolución", type: "date" },
-        { key: "observacionesRecepcion", label: "Condiciones de recepción / devolución", type: "textarea", placeholder: "Ej. Se recibe funcionando, con desgaste en el teclado y sin cargador." },
-      ], "Aún no hay activos asignados.");
-      default: return renderRepeatingSection("camposPersonalizados", "Campos personalizados", "Agrega solo datos necesarios para la operación. No uses estos campos para diagnósticos, expedientes clínicos, datos bancarios ni información sensible.", [
-        { key: "nombre", label: "Nombre del campo" },
-        { key: "tipo", label: "Tipo", options: ["Texto", "Número", "Fecha"] },
-        { key: "valor", label: "Valor" },
-      ], "Aún no hay campos personalizados.");
-    }
+    if (activeTab === 1) return renderRepeatingSection("activos", "Activos asignados", "Registra las condiciones al entregar el equipo al empleado y al recibirlo de vuelta. Deja la recepción pendiente hasta su devolución.", [
+      { key: "tipo", label: "Tipo (laptop, celular…)" },
+      { key: "marca", label: "Marca / modelo" },
+      { key: "serie", label: "Número de serie" },
+      { key: "fecha", label: "Fecha de entrega", type: "date" },
+      { key: "observacionesEntrega", label: "Condiciones de entrega al empleado", type: "textarea", placeholder: "Ej. Laptop funcionando, rayón en la tapa y cargador incluido." },
+      { key: "fechaRecepcion", label: "Fecha de recepción / devolución", type: "date" },
+      { key: "observacionesRecepcion", label: "Condiciones de recepción / devolución", type: "textarea", placeholder: "Ej. Se recibe funcionando, con desgaste en el teclado y sin cargador." },
+    ], "Aún no hay activos asignados.");
+    return renderRegistro();
   }
 
   return (
@@ -600,7 +569,7 @@ export default function EmployeeForm({
             </span>
             <div>
               <h2 id="employee-form-title" className="text-xl font-bold text-gray-900">{deactivate && employee ? `Dar de baja a ${employee.name}` : employee ? "Editar empleado" : "Agregar empleado"}</h2>
-              <p className="mt-1 text-sm text-gray-500">{deactivate ? "Confirma el cambio de estado del empleado." : "Completa el expediente del empleado usando las pestañas."}</p>
+              <p className="mt-1 text-sm text-gray-500">{deactivate ? "Confirma el cambio de estado del empleado." : "Solo los datos que pide la ley, lo necesario para checar y los activos."}</p>
             </div>
           </div>
           <button type="button" onClick={onClose} aria-label="Cerrar formulario" className="rounded-xl p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"><X className="h-5 w-5" /></button>
