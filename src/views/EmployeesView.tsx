@@ -69,6 +69,7 @@ function parseXlsxFirstSheet(files: Record<string, Uint8Array>): string[][] {
 
 export default function EmployeesView({ organizationId }: { organizationId: string }) {
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [organizationRecord, setOrganizationRecord] = useState<{ legal_name: string; rfc: string; imss_employer_registration: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"todos" | "activos" | "inactivos">("todos");
@@ -96,10 +97,14 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
     setLoading(true);
     setLoadError("");
     try {
-      const [employees, profiles] = await Promise.all([
+      const [employees, profiles, organization] = await Promise.all([
         allRows<Employee>((from,to)=>supabase.from("employees").select("id,organization_id,name,phone,pin,active,is_demo,role,employee_number,curp,department,work_center_id,created_at,whatsapp_opt_in_at,whatsapp_opt_in_source").eq("organization_id",organizationId).order("name").order("id").range(from,to)),
         allRows<{employee_id:string;details:{laboral?:{departamento?:string}}|null}>((from,to)=>supabase.from("employee_profiles").select("employee_id,details").eq("organization_id",organizationId).order("employee_id").range(from,to)),
+        // Datos de la empresa para el reporte Excel. Si aún no están
+        // capturados, las columnas van vacías y nada se bloquea.
+        supabase.from("organizations").select("legal_name,rfc,imss_employer_registration").eq("id",organizationId).maybeSingle(),
       ]);
+      setOrganizationRecord(organization.data ?? null);
       const departments = new Map(profiles.map(profile=>[profile.employee_id,profile.details?.laboral?.departamento?.trim()??""]));
       setEmployees(employees.map(employee=>({...employee,department:departments.get(employee.id)||employee.department||""})));
     } catch (cause) {
@@ -198,8 +203,9 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
   function exportEmployeeWorkbook() {
     if (loading || loadError) return;
     const xmlEscape = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-    const headers = ["Nombre", "Puesto", "CURP", "WhatsApp", "Estado"];
-    const rows: unknown[][] = [headers, ...filtered.map((employee) => [employee.name, employee.role, employee.curp ?? "", employee.phone, employee.active ? "Activo" : "Baja"])];
+    const companyValues = [organizationRecord?.legal_name ?? "", organizationRecord?.rfc ?? "", organizationRecord?.imss_employer_registration ?? ""];
+    const headers = ["Empresa", "RFC", "Registro patronal", "Nombre", "Puesto", "CURP", "WhatsApp", "Estado"];
+    const rows: unknown[][] = [headers, ...filtered.map((employee) => [...companyValues, employee.name, employee.role, employee.curp ?? "", employee.phone, employee.active ? "Activo" : "Baja"])];
     const columnName = (index: number) => { let value = index + 1, name = ""; while (value) { const remainder = (value - 1) % 26; name = String.fromCharCode(65 + remainder) + name; value = Math.floor((value - 1) / 26); } return name; };
     const sheetRows = rows.map((row, rowIndex) => `<row r="${rowIndex + 1}">${row.map((value, columnIndex) => {
       const ref = `${columnName(columnIndex)}${rowIndex + 1}`;
@@ -211,7 +217,7 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
       "_rels/.rels": strToU8(`<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`),
       "xl/workbook.xml": strToU8(`<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Empleados" sheetId="1" r:id="rId1"/></sheets></workbook>`),
       "xl/_rels/workbook.xml.rels": strToU8(`<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`),
-      "xl/worksheets/sheet1.xml": strToU8(`<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRows}</sheetData><autoFilter ref="A1:E${rows.length}"/></worksheet>`),
+      "xl/worksheets/sheet1.xml": strToU8(`<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRows}</sheetData><autoFilter ref="A1:${columnName(headers.length - 1)}${rows.length}"/></worksheet>`),
     };
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([zipSync(files) as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));

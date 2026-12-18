@@ -366,31 +366,38 @@ export default function ReportsView({ organizationId, timeZone, overtimeOnly = f
       setEndDate(period.endDate);
     }
   }
+  // Datos de la empresa al inicio de cada fila de los reportes internos,
+  // para que el archivo se entienda solo y se pueda filtrar. Si aún no están
+  // capturados en Configuración, las columnas van vacías: estos reportes no
+  // se bloquean (el que sí bloquea es el registro formal por centro).
+  const companyColumns = ['Empresa', 'RFC', 'Registro patronal'];
+  const companyValues = [organizationRecord?.legal_name ?? '', organizationRecord?.rfc ?? '', organizationRecord?.imss_employer_registration ?? ''];
   function exportCsv() {
     if (periodMode === 'day') {
       const rows = [
-        ['Colaborador','Entrada y salida','Horas','Descanso','Observaciones'],
-        ...dailyRows.map(({ journey, employee, interval, hours, rest }) => [employee, interval, hours, rest, journey.warnings.join('; ')]),
+        [...companyColumns, 'Colaborador','Entrada y salida','Horas','Descanso','Observaciones'],
+        ...dailyRows.map(({ journey, employee, interval, hours, rest }) => [...companyValues, employee, interval, hours, rest, journey.warnings.join('; ')]),
       ];
       downloadCsv(rows, `reporte-diario-${startDate}.csv`);
       return;
     }
-    const rows = [['Fecha','Empleado','CURP','Entrada','Salida','Pausas no computables','Horas efectivas','Ordinarias','Extra doble','Extra triple','Jornada','Observaciones'],...visible.map((j) => [j.date,names.get(j.employeeId),employeeById.get(j.employeeId)?.curp ?? '',time(j.checkIn),time(j.checkOut),formatHours(j.breakHours),j.worked === null ? '' : formatHours(j.worked),formatHours(j.ordinary),formatHours(j.double),formatHours(j.triple),j.kind,j.warnings.join('; ')])];
+    const rows = [[...companyColumns,'Fecha','Empleado','CURP','Entrada','Salida','Pausas no computables','Horas efectivas','Ordinarias','Extra doble','Extra triple','Jornada','Observaciones'],...visible.map((j) => [...companyValues,j.date,names.get(j.employeeId),employeeById.get(j.employeeId)?.curp ?? '',time(j.checkIn),time(j.checkOut),formatHours(j.breakHours),j.worked === null ? '' : formatHours(j.worked),formatHours(j.ordinary),formatHours(j.double),formatHours(j.triple),j.kind,j.warnings.join('; ')])];
     downloadCsv(rows, `jornadas-detalle-${startDate}-${endDate}.csv`);
   }
   function exportSummaryCsv() {
     const periodLabel = periodMode === 'day' ? 'Reporte diario' : periodMode === 'week' ? 'Semana lunes a domingo' : periodMode === 'fortnight' ? 'Quincena calendario' : 'Rango personalizado';
     const rows = [
-      ['Periodo', 'Desde', 'Hasta', 'Empleado', 'CURP', 'Horas trabajadas', 'Ordinarias', 'Horas extras', 'Extra doble', 'Extra triple', 'Jornadas completas', 'Jornadas incompletas'],
-      ...reportEmployees.map((employee) => [periodLabel, startDate, endDate, names.get(employee.employeeId) ?? 'Empleado', employeeById.get(employee.employeeId)?.curp ?? '', formatHours(employee.worked), formatHours(employee.ordinary), formatHours(employee.overtime), formatHours(employee.double), formatHours(employee.triple), String(employee.shifts), String(employee.incomplete)]),
-      [periodLabel, startDate, endDate, 'TOTAL', '', formatHours(periodTotals.worked), formatHours(periodTotals.ordinary), formatHours(periodTotals.overtime), formatHours(periodTotals.double), formatHours(periodTotals.triple), String(periodTotals.shifts), String(periodTotals.incomplete)],
+      [...companyColumns, 'Periodo', 'Desde', 'Hasta', 'Empleado', 'CURP', 'Horas trabajadas', 'Ordinarias', 'Horas extras', 'Extra doble', 'Extra triple', 'Jornadas completas', 'Jornadas incompletas'],
+      ...reportEmployees.map((employee) => [...companyValues, periodLabel, startDate, endDate, names.get(employee.employeeId) ?? 'Empleado', employeeById.get(employee.employeeId)?.curp ?? '', formatHours(employee.worked), formatHours(employee.ordinary), formatHours(employee.overtime), formatHours(employee.double), formatHours(employee.triple), String(employee.shifts), String(employee.incomplete)]),
+      [...companyValues, periodLabel, startDate, endDate, 'TOTAL', '', formatHours(periodTotals.worked), formatHours(periodTotals.ordinary), formatHours(periodTotals.overtime), formatHours(periodTotals.double), formatHours(periodTotals.triple), String(periodTotals.shifts), String(periodTotals.incomplete)],
     ];
     downloadCsv(rows, `jornadas-resumen-${startDate}-${endDate}.csv`);
   }
   function exportPayrollIncidentsCsv() {
     const rows = [
-      ['Fecha', 'Empleado', 'CURP', 'Mnemónico', 'Incidencia', 'Cantidad', 'Unidad', 'Estado de revisión', 'Tipo IMSS (referencia)', 'Porcentaje sueldo (referencia)', 'Descuenta séptimos (referencia)', 'Descripción'],
+      [...companyColumns, 'Fecha', 'Empleado', 'CURP', 'Mnemónico', 'Incidencia', 'Cantidad', 'Unidad', 'Estado de revisión', 'Tipo IMSS (referencia)', 'Porcentaje sueldo (referencia)', 'Descuenta séptimos (referencia)', 'Descripción'],
       ...payrollIncidents.map(({ incident, catalog }) => [
+        ...companyValues,
         incident.incident_date, names.get(incident.employee_id) ?? 'Empleado', employeeById.get(incident.employee_id)?.curp ?? '', catalog.code,
         catalog.description, Number(incident.quantity ?? 1), catalog.unit,
         incident.status === 'open' ? 'Pendiente' : incident.status === 'excused' ? 'Justificada' : 'Resuelta',

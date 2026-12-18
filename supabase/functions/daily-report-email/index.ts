@@ -24,7 +24,7 @@ export default {
 
     for (const setting of (settings ?? []) as Setting[]) {
       try {
-        const { data: organization, error: orgError } = await db.from('organizations').select('name,time_zone').eq('id', setting.organization_id).single();
+        const { data: organization, error: orgError } = await db.from('organizations').select('name,time_zone,legal_name,rfc,imss_employer_registration').eq('id', setting.organization_id).single();
         if (orgError || !organization) throw new Error('Empresa no disponible.');
         const now = new Date();
         if (localHour(now, organization.time_zone) < setting.send_hour) { result.skipped += 1; continue; }
@@ -69,8 +69,15 @@ export default {
         const incidentSummary = new Map<string, number>();
         for (const incident of incidentRows) incidentSummary.set(incident.incident_type, (incidentSummary.get(incident.incident_type) ?? 0) + 1);
         const incidentText = [...incidentSummary].map(([type, count]) => `${escapeHtml(type)}: ${count}`).join(' · ') || 'Sin incidencias';
+        // Datos de la empresa bajo el título, solo si están capturados:
+        // el correo diario no se bloquea si faltan.
+        const companyLine = [
+          organization.legal_name?.trim(),
+          organization.rfc?.trim() ? `RFC ${organization.rfc.trim()}` : '',
+          organization.imss_employer_registration?.trim() ? `Registro patronal ${organization.imss_employer_registration.trim()}` : '',
+        ].filter(Boolean).join(' · ');
         const subject = `Asistencia diaria · ${organization.name} · ${reportDate}`;
-        const html = `<div style="font-family:Arial,sans-serif;color:#18359a"><h1 style="font-size:22px">${escapeHtml(organization.name)}</h1><p>Resumen diario de asistencia · ${escapeHtml(reportDate)}</p><p>${peopleRows.length} colaboradores activos · ${peopleRows.filter((person) => journeys.some((journey) => journey.employeeId === person.id && journey.date === reportDate)).length} con movimientos</p><p>Incidencias: ${incidentText}</p><table style="width:100%;border-collapse:collapse"><thead><tr><th align="left">Colaborador</th><th align="left">Tiempo</th><th align="left">Horas extra</th><th align="left">Estado</th></tr></thead><tbody>${details}</tbody></table><p style="font-size:12px;color:#40577c">Reporte informativo de CHKDor. Verifica jornadas incompletas antes de tomar decisiones de nómina.</p></div>`;
+        const html = `<div style="font-family:Arial,sans-serif;color:#18359a"><h1 style="font-size:22px">${escapeHtml(organization.name)}</h1>${companyLine ? `<p>${escapeHtml(companyLine)}</p>` : ''}<p>Resumen diario de asistencia · ${escapeHtml(reportDate)}</p><p>${peopleRows.length} colaboradores activos · ${peopleRows.filter((person) => journeys.some((journey) => journey.employeeId === person.id && journey.date === reportDate)).length} con movimientos</p><p>Incidencias: ${incidentText}</p><table style="width:100%;border-collapse:collapse"><thead><tr><th align="left">Colaborador</th><th align="left">Tiempo</th><th align="left">Horas extra</th><th align="left">Estado</th></tr></thead><tbody>${details}</tbody></table><p style="font-size:12px;color:#40577c">Reporte informativo de CHKDor. Verifica jornadas incompletas antes de tomar decisiones de nómina.</p></div>`;
         const response = await fetch('https://api.resend.com/emails', {
           method: 'POST', headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': `daily-report/${setting.organization_id}/${reportDate}` },
           body: JSON.stringify({ from, to: [setting.recipient_email], subject, html }),
