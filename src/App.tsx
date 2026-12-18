@@ -23,6 +23,10 @@ import { hasSupabaseClientConfig, supabase } from "@/lib/supabase";
 
 type Tab = "dashboard" | "attendance" | "employees" | "schedules" | "incidents" | "reports" | "company";
 
+// /superuser is Jony's door; /plataforma keeps working as the same panel.
+const PLATFORM_PATHS = ["/plataforma", "/superuser"];
+type SupportSession = { organizationId: string; organizationName: string; expiresAt: string };
+
 const navItems: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "dashboard", label: "Resumen", icon: LayoutDashboard },
   { id: "attendance", label: "Registros", icon: FileText },
@@ -39,7 +43,10 @@ function App() {
   const [reportsOvertime, setReportsOvertime] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sessionUser, setSessionUser] = useState<{ id: string; email?: string; companyName?: string; fullName?: string; requestedPlan?: string } | null>(null);
-  const [showLogin, setShowLogin] = useState(() => ["/login", "/plataforma"].includes(window.location.pathname));
+  const [showLogin, setShowLogin] = useState(() => ["/login", ...PLATFORM_PATHS].includes(window.location.pathname));
+  const [support, setSupport] = useState<SupportSession | null>(null);
+  const [supportBusy, setSupportBusy] = useState(false);
+  const [organizationsRevision, setOrganizationsRevision] = useState(0);
   const [platformAccess, setPlatformAccess] = useState<{ userId: string; allowed: boolean; error: boolean } | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -52,7 +59,7 @@ function App() {
 
   useEffect(() => {
     if (window.location.pathname === "/mi-jornada") window.history.replaceState(null, "", "/");
-    const handleNavigation = () => setShowLogin(["/login", "/plataforma"].includes(window.location.pathname));
+    const handleNavigation = () => setShowLogin(["/login", ...PLATFORM_PATHS].includes(window.location.pathname));
     window.addEventListener("popstate", handleNavigation);
     return () => window.removeEventListener("popstate", handleNavigation);
   }, []);
@@ -93,13 +100,15 @@ function App() {
       const rows = (data ?? []) as Organization[];
       setOrganizations(rows);
       const remembered = localStorage.getItem("chkdoor-selected-organization-v1");
-      const selectedId = remembered === "all" || rows.some((org) => org.id === remembered) ? remembered! : "all";
+      const selectedId = support && rows.some((org) => org.id === support.organizationId)
+        ? support.organizationId
+        : remembered === "all" || rows.some((org) => org.id === remembered) ? remembered! : "all";
       setOrganizationId(selectedId);
-      if (selectedId) localStorage.setItem("chkdoor-selected-organization-v1", selectedId);
+      if (selectedId && selectedId !== support?.organizationId) localStorage.setItem("chkdoor-selected-organization-v1", selectedId);
       setOrganizationsLoading(false);
     });
     return () => { cancelled = true; };
-  }, [sessionUserId]);
+  }, [sessionUserId, organizationsRevision]);
 
   useEffect(() => {
     if (!sessionUserId) { setPlatformAccess(null); return; }
@@ -110,19 +119,55 @@ function App() {
     return () => { cancelled = true; };
   }, [sessionUserId]);
 
+  // Restore an open support session after a reload. If the support SQL has
+  // not been applied yet the RPC simply fails and support stays off.
+  useEffect(() => {
+    if (!sessionUserId || !platformAccess?.allowed) { setSupport(null); return; }
+    let cancelled = false;
+    void supabase.rpc("platform_current_support").then(({ data, error }) => {
+      if (cancelled || error || !data) return;
+      setSupport({ organizationId: data.organization_id, organizationName: data.organization_name, expiresAt: data.expires_at });
+      setOrganizationsRevision((value) => value + 1);
+    });
+    return () => { cancelled = true; };
+  }, [sessionUserId, platformAccess?.allowed]);
+
+  function enterSupport(session: SupportSession) {
+    setSupport(session);
+    setOrganizationId(session.organizationId);
+    setActive("dashboard"); setActiveSection("Resumen"); setReportsOvertime(false);
+    setOrganizationsRevision((value) => value + 1);
+    window.history.pushState(null, "", "/login?empresa=1");
+    setShowLogin(true);
+  }
+
+  async function exitSupport() {
+    setSupportBusy(true);
+    try {
+      await supabase.rpc("platform_end_support");
+    } finally {
+      setSupport(null);
+      setSupportBusy(false);
+      setOrganizationsRevision((value) => value + 1);
+      window.history.pushState(null, "", "/superuser");
+      setShowLogin(true);
+    }
+  }
+
   async function signOut() {
+    if (support) await supabase.rpc("platform_end_support");
     await supabase.auth.signOut();
   }
 
   const platformReady = platformAccess?.userId === sessionUserId;
-  const wantsPlatform = window.location.pathname === "/plataforma" || (platformAccess?.allowed && window.location.pathname === "/login" && new URLSearchParams(window.location.search).get("empresa") !== "1");
+  const wantsPlatform = PLATFORM_PATHS.includes(window.location.pathname) || (platformAccess?.allowed && window.location.pathname === "/login" && new URLSearchParams(window.location.search).get("empresa") !== "1");
   if (authLoading || (sessionUser && !platformReady) || (sessionUser && organizationsLoading && !wantsPlatform)) {
     return <div className="flex min-h-screen items-center justify-center bg-gray-50"><div className="h-10 w-10 animate-spin rounded-full border-b-2 border-teal-600" /></div>;
   }
   if (!sessionUser) return showLogin ? <AuthView /> : <LandingView />;
   if (wantsPlatform) {
     if (!platformAccess?.allowed) return <main className="flex min-h-screen items-center justify-center bg-gray-50 p-6"><section className="max-w-md rounded-2xl border bg-white p-6"><h1 className="text-xl font-semibold">{platformAccess?.error ? "No se pudo verificar el acceso" : "Acceso restringido"}</h1><p className="mt-3 text-sm text-gray-600">Este panel es exclusivo del administrador de CHKDOOR.</p><a href="/login?empresa=1" className="mt-4 inline-block text-sm font-semibold text-teal-700">Volver a mi empresa</a><button onClick={signOut} className="ml-4 text-sm text-gray-500">Cerrar sesión</button></section></main>;
-    return <Suspense fallback={<p role="status" className="p-8">Cargando administración…</p>}><PlatformAdminView email={sessionUser.email} onSignOut={signOut} /></Suspense>;
+    return <Suspense fallback={<p role="status" className="p-8">Cargando administración…</p>}><PlatformAdminView email={sessionUser.email} onSignOut={signOut} onEnterSupport={enterSupport} /></Suspense>;
   }
   if (organizationLoadError) return <main className="flex min-h-screen items-center justify-center bg-gray-50 px-4"><section className="max-w-md rounded-2xl border border-red-100 bg-white p-6 shadow-sm"><h1 className="text-lg font-semibold text-gray-900">No se pudieron cargar tus empresas</h1><p className="mt-2 text-sm text-gray-600">{organizationLoadError}</p><button onClick={() => window.location.reload()} className="mt-4 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white">Volver a intentar</button><button onClick={signOut} className="ml-3 text-sm text-gray-500">Cerrar sesión</button></section></main>;
   if (organizations.length === 0 || showCreateOrganization) return <OrganizationSetupView
@@ -137,9 +182,9 @@ function App() {
   if (!organizationId) return <div className="flex min-h-screen items-center justify-center text-sm text-gray-500">Selecciona una empresa para continuar.</div>;
 
   const companyView = (organizationId: string) => {
-    const premium = (content: React.ReactNode) => <PremiumGate organizationId={organizationId} onConfigure={() => { setActive("company"); setActiveSection("Configuración"); }}>{content}</PremiumGate>;
+    const premium = (content: React.ReactNode) => support?.organizationId === organizationId ? content : <PremiumGate organizationId={organizationId} onConfigure={() => { setActive("company"); setActiveSection("Configuración"); }}>{content}</PremiumGate>;
     switch (active) {
-      case "dashboard": return <DashboardView onViewOvertime={() => { setOrganizationId(organizationId); localStorage.setItem("chkdoor-selected-organization-v1", organizationId); setReportsOvertime(true); setActive("reports"); setActiveSection("Reportes"); }} onViewRecords={() => { setActive("attendance"); setActiveSection("Registros"); }} key={organizationId} organizationId={organizationId} timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />;
+      case "dashboard": return <DashboardView onViewOvertime={() => { setOrganizationId(organizationId); if (!support) localStorage.setItem("chkdoor-selected-organization-v1", organizationId); setReportsOvertime(true); setActive("reports"); setActiveSection("Reportes"); }} onViewRecords={() => { setActive("attendance"); setActiveSection("Registros"); }} key={organizationId} organizationId={organizationId} timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />;
       case "attendance": return null;
       case "employees": return <EmployeesView key={organizationId} organizationId={organizationId} />;
       case "schedules": return <SchedulesView timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} key={organizationId} organizationId={organizationId} />;
@@ -153,7 +198,7 @@ function App() {
     if (active === "attendance") return <RecordsView userId={sessionUser.id} organizations={organizations.filter((org) => !org.archived_at || org.id === organizationId)} selectedCompany={organizationId} />;
     const visible = organizationId === "all" ? organizations.filter((organization) => !organization.archived_at) : organizations.filter((organization) => organization.id === organizationId);
     return <div className="space-y-8">
-      {active === "company" && <button type="button" onClick={() => { setShowCreateOrganization(true); }} className="inline-flex items-center gap-2 rounded-xl border border-teal-100 bg-white px-4 py-2.5 text-sm font-medium text-teal-700 hover:bg-teal-50"><Plus className="h-4 w-4" />Agregar empresa</button>}
+      {active === "company" && !support && <button type="button" onClick={() => { setShowCreateOrganization(true); }} className="inline-flex items-center gap-2 rounded-xl border border-teal-100 bg-white px-4 py-2.5 text-sm font-medium text-teal-700 hover:bg-teal-50"><Plus className="h-4 w-4" />Agregar empresa</button>}
       {visible.map((organization) => <section key={organization.id} className="space-y-5">
         {organizationId === "all" && <header className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-3"><h2 className="text-xl font-bold text-gray-900">{organization.name}</h2><button type="button" onClick={() => { setOrganizationId(organization.id); localStorage.setItem("chkdoor-selected-organization-v1", organization.id); }} className="text-sm font-semibold text-teal-700">Ver empresa →</button></header>}
         {companyView(organization.id)}
@@ -162,6 +207,11 @@ function App() {
   };
 
   return (
+    <div className="min-h-screen">
+      {support && <div role="alert" className="sticky top-0 z-50 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-amber-400 px-4 py-2.5 text-center text-sm font-semibold text-amber-950">
+        <span>Modo soporte: {support.organizationName} — estás dentro de la empresa del cliente. Vence {new Date(support.expiresAt).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}.</span>
+        <button type="button" disabled={supportBusy} onClick={() => void exitSupport()} className="rounded-lg bg-amber-950 px-3 py-1 text-amber-50 disabled:opacity-50">{supportBusy ? "Saliendo…" : "Salir del modo soporte"}</button>
+      </div>}
     <div className="admin-panel min-h-screen flex">
       {/* Sidebar */}
       <aside
@@ -234,7 +284,7 @@ function App() {
       {/* Main */}
       <div className="flex-1 flex flex-col min-w-0">
         <header className="panel-topbar hidden min-h-20 shrink-0 items-center justify-between gap-6 border-b border-gray-100 bg-white px-8 py-3 lg:flex">
-          <label className="flex min-w-0 items-center gap-3 text-sm font-medium text-gray-600"><Building2 className="h-4 w-4 shrink-0 text-teal-600" /><span className="sr-only">Empresa activa</span><select aria-label="Empresa activa" value={organizationId} onChange={(event) => { setOrganizationId(event.target.value); localStorage.setItem("chkdoor-selected-organization-v1", event.target.value); }} className="max-w-72 truncate rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900"><option value="all">Todas las empresas</option>{organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}{organization.archived_at ? " (Archivada)" : ""}</option>)}</select><span className="hidden text-sm font-semibold text-gray-900 xl:inline">Reloj checador · CHKDor</span></label>
+          <label className="flex min-w-0 items-center gap-3 text-sm font-medium text-gray-600"><Building2 className="h-4 w-4 shrink-0 text-teal-600" /><span className="sr-only">Empresa activa</span><select aria-label="Empresa activa" disabled={Boolean(support)} title={support ? "Modo soporte: empresa fija hasta salir" : undefined} value={support?.organizationId ?? organizationId} onChange={(event) => { setOrganizationId(event.target.value); localStorage.setItem("chkdoor-selected-organization-v1", event.target.value); }} className="max-w-72 truncate rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900"><option value="all">Todas las empresas</option>{organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}{organization.archived_at ? " (Archivada)" : ""}</option>)}</select><span className="hidden text-sm font-semibold text-gray-900 xl:inline">Reloj checador · CHKDor</span></label>
           <div className="flex shrink-0 items-center gap-5"><LiveClock timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} /><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-full bg-blue-50 font-bold text-blue-700">{(sessionUser.fullName || sessionUser.email || "A").charAt(0).toUpperCase()}</span><div><p className="text-sm font-semibold text-gray-900">{sessionUser.fullName || sessionUser.email}</p><p className="text-xs text-gray-500">Administración</p></div></div></div>
         </header>
 
@@ -249,7 +299,7 @@ function App() {
             <Menu className="w-5 h-5" />
           </button>
           <BrandLogo live timeZone={organizations.find((org) => org.id === organizationId)?.time_zone ?? "America/Mexico_City"} />
-          <select aria-label="Empresa" value={organizationId} onChange={(event) => { setOrganizationId(event.target.value); localStorage.setItem("chkdoor-selected-organization-v1", event.target.value); }} className="ml-auto max-w-40 rounded-lg border border-gray-200 px-2 py-1.5 text-xs"><option value="all">Todas las empresas</option>{organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}{organization.archived_at ? " (Archivada)" : ""}</option>)}</select>
+          <select aria-label="Empresa" disabled={Boolean(support)} value={support?.organizationId ?? organizationId} onChange={(event) => { setOrganizationId(event.target.value); localStorage.setItem("chkdoor-selected-organization-v1", event.target.value); }} className="ml-auto max-w-40 rounded-lg border border-gray-200 px-2 py-1.5 text-xs"><option value="all">Todas las empresas</option>{organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}{organization.archived_at ? " (Archivada)" : ""}</option>)}</select>
         </header>
 
         {/* Content */}
@@ -259,6 +309,7 @@ function App() {
         </main>
       </div>
 
+    </div>
     </div>
   );
 }
