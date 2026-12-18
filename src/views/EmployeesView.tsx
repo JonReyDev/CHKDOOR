@@ -10,7 +10,7 @@ import EmployeeFormWithTabs from "@/views/EmployeeForm";
 import { UserPlus, UserMinus, Search, Pencil, Trash2, X, AlertTriangle, MessageCircle, Upload, LoaderCircle, Users, SlidersHorizontal } from "lucide-react";
 
 type EmployeeFormIntent = "alta" | "baja";
-type ImportRow = { name: string; role: string; phone: string; pin: string; active: boolean; row: number; error: string };
+type ImportRow = { name: string; role: string; phone: string; active: boolean; row: number; error: string };
 
 function normalizeHeader(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -244,7 +244,6 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
       const nameIndex = index(["nombre", "name", "nombrecompleto"]);
       const roleIndex = index(["puesto", "role", "cargo"]);
       const phoneIndex = index(["telefono", "phone", "whatsapp"]);
-      const pinIndex = index(["pin"]);
       const activeIndex = index(["activo", "active", "estado"]);
       if ([nameIndex, roleIndex, phoneIndex].some((i) => i < 0)) {
         throw new Error("Faltan columnas obligatorias: Nombre, Puesto y WhatsApp. Descarga la  para ver el formato.");
@@ -254,17 +253,15 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
         const name = String(row[nameIndex] ?? "").trim();
         const role = String(row[roleIndex] ?? "").trim();
         const phone = normalizePhoneNumber(String(row[phoneIndex] ?? ""));
-        const pin = String(row[pinIndex] ?? "0000").trim() || "0000";
         const rawActive = activeIndex < 0 ? "activo" : normalizeHeader(String(row[activeIndex] ?? "activo"));
         const active = !["baja", "inactivo", "inactiva", "false", "0", "no"].includes(rawActive);
         const errors = [];
         if (!name) errors.push("Falta nombre");
         if (!role) errors.push("Falta puesto");
         if (!isValidMexicanPhone(phone)) errors.push("Teléfono inválido");
-        if (!/^\d{4}$/.test(pin)) errors.push("PIN debe tener 4 dígitos");
         if (phone && seen.has(phone)) errors.push("Teléfono repetido en el archivo");
         if (phone) seen.add(phone);
-        return { name, role, phone, pin, active, row: i + 2, error: errors.join(" · ") };
+        return { name, role, phone, active, row: i + 2, error: errors.join(" · ") };
       }).filter((row) => row.name || row.role || row.phone || row.error);
       if (parsed.length > 500) throw new Error("El archivo supera el límite de 500 empleados por importación.");
       if (!parsed.length) throw new Error("No encontré empleados debajo de los encabezados.");
@@ -285,13 +282,13 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
       setImporting(false); return;
     }
     if (!ready.length) { setImportError("No hay filas válidas para importar."); setImporting(false); return; }
-    const { error } = await supabase.from("employees").insert(ready.map(({ name, role, phone, pin, active }) => ({ organization_id: organizationId, name, role, phone, pin, active })));
+    const { error } = await supabase.from("employees").insert(ready.map(({ name, role, phone, active }) => ({ organization_id: organizationId, name, role, phone, pin: "0000", active })));
     if (error) { setImportError(`No se importaron los empleados: ${error.message}`); setImporting(false); return; }
     setShowImport(false); setImportRows([]); setImporting(false); await loadEmployees();
   }
 
   function downloadTemplate() {
-    const content = "Nombre,Puesto,WhatsApp,PIN,Estado\r\nAna López,Auxiliar,5215512345678,1234,Activo\r\n";
+    const content = "Nombre,Puesto,WhatsApp,Estado\r\nAna López,Auxiliar,5215512345678,Activo\r\n";
     const link = document.createElement("a"); link.href = URL.createObjectURL(new Blob(["\uFEFF", content], { type: "text/csv;charset=utf-8" })); link.download = "-empleados.csv"; link.click(); URL.revokeObjectURL(link.href);
   }
 
@@ -425,7 +422,7 @@ export default function EmployeesView({ organizationId }: { organizationId: stri
       <AnimatedModal open={showImport} onClose={() => setShowImport(false)} label="Importar empleados" dismissible={!importing}><section className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-5 shadow-xl" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-start justify-between gap-4"><div><h2 className="text-lg font-semibold text-gray-900">Importar empleados desde Excel</h2><p className="mt-1 text-sm text-gray-500">Sube un archivo .xlsx, .xlsm o .csv. Requerimos Nombre, Puesto y WhatsApp.</p></div><button type="button" onClick={() => setShowImport(false)} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100" aria-label="Cerrar"><X className="h-5 w-5" /></button></div>
         <div className="mt-4 flex flex-wrap items-center gap-3"><input type="file" accept=".xlsx,.xlsm,.csv" onChange={(event) => { const file = event.target.files?.[0]; if (file) void readSpreadsheet(file); }} className="max-w-full rounded-xl border border-gray-200 p-2 text-sm" /><button type="button" onClick={downloadTemplate} className="text-sm font-medium text-teal-700">Descargar  CSV</button></div>
-        <p className="mt-2 text-xs text-gray-500">PIN es opcional y por ahora usa 0000 si no se incluye. La importación crea empleados nuevos; no sobrescribe registros ni registra consentimiento de WhatsApp.</p>
+        <p className="mt-2 text-xs text-gray-500">La importación crea empleados nuevos; no sobrescribe registros ni registra consentimiento de WhatsApp.</p>
         {importError && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{importError}</p>}
         {importRows.length > 0 && <><div className="mt-4 flex items-center justify-between"><p className="text-sm font-medium text-gray-800">Vista previa: {importRows.length} filas, {importRows.filter((row) => !row.error).length} listas</p><button type="button" disabled={importing || importRows.some((row) => row.error)} onClick={() => void importEmployees()} className="rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{importing ? "Importando…" : "Importar empleados"}</button></div><div className="mt-3 max-h-72 overflow-auto rounded-xl border border-gray-100"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-gray-50"><tr>{["Fila", "Nombre", "Puesto", "WhatsApp", "Estado"].map((label) => <th key={label} className="px-3 py-2 font-semibold text-gray-500">{label}</th>)}</tr></thead><tbody className="divide-y divide-gray-100">{importRows.map((row) => <tr key={row.row} className={row.error ? "bg-red-50" : ""}><td className="px-3 py-2">{row.row}</td><td className="px-3 py-2">{row.name || row.error}</td><td className="px-3 py-2">{row.role}</td><td className="px-3 py-2">{row.phone}</td><td className="px-3 py-2">{row.error || (row.active ? "Activo" : "Baja")}</td></tr>)}</tbody></table></div></>}
       </section></AnimatedModal>

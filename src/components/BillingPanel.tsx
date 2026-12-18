@@ -4,16 +4,12 @@ import { monthlyPrice } from '@/lib/plans';
 
 type Entitlement = { active: boolean; legacy?: boolean; manual?: boolean; trial?: boolean; status?: string; seats: number; paid_until?: string; trial_starts_at?: string; trial_ends_at?: string };
 type Contract = { status: string; payment_method: string; seats: number; monthly_amount: number };
-type SpeiRequest = { id: string; status: string; plan_id: string; seats: number; monthly_amount: number; created_at: string };
-type BankDetails = { bank: string; beneficiary: string; clabe: string; instructions: string };
 
 const supportEmail = 'jreyesdev11@gmail.com';
 
 export default function BillingPanel({ organizationId, owner }: { organizationId: string; owner: boolean }) {
   const [access, setAccess] = useState<Entitlement | null>(null);
   const [legacyContract, setLegacyContract] = useState<Contract | null>(null);
-  const [speiRequest, setSpeiRequest] = useState<SpeiRequest | null>(null);
-  const [bank, setBank] = useState<BankDetails | null>(null);
   const [seats, setSeats] = useState(1);
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -22,7 +18,6 @@ export default function BillingPanel({ organizationId, owner }: { organizationId
   const [notice, setNotice] = useState('');
   const [cancelConfirm, setCancelConfirm] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
-  const [speiDetailsOpen, setSpeiDetailsOpen] = useState(false);
   const [serviceTermsAccepted, setServiceTermsAccepted] = useState(false);
   const [serviceTermsSaving, setServiceTermsSaving] = useState(false);
   const [acceptedDocuments, setAcceptedDocuments] = useState<string[]>([]);
@@ -34,25 +29,15 @@ export default function BillingPanel({ organizationId, owner }: { organizationId
       supabase.rpc('my_billing_entitlement', { target_org: organizationId }),
       supabase.from('billing_subscriptions').select('status,payment_method,seats,monthly_amount').eq('organization_id', organizationId).eq('payment_method', 'mercadopago').in('status', ['creating', 'pending', 'authorized', 'paused']).order('created_at', { ascending: false }).limit(10),
       supabase.from('organization_registrations').select('employee_count').eq('organization_id', organizationId).maybeSingle(),
-      supabase.from('billing_spei_requests').select('id,status,plan_id,seats,monthly_amount,created_at').eq('organization_id', organizationId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
-    ]).then(async ([entitlement, subscriptions, registration, request]) => {
+    ]).then(async ([entitlement, subscriptions, registration]) => {
       if (cancelled) return;
-      if (entitlement.error || subscriptions.error || registration.error || request.error) {
+      if (entitlement.error || subscriptions.error || registration.error) {
         setLoading(false); setError('No se pudo consultar la suscripción. Vuelve a intentar.'); return;
       }
-      const currentRequest = request.data as SpeiRequest | null;
-      let bankDetails: BankDetails | null = null;
-      let bankReadFailed = false;
-      if (currentRequest?.status === 'approved') {
-        const result = await supabase.from('billing_spei_settings').select('bank,beneficiary,clabe,instructions').eq('id', true).maybeSingle();
-        bankReadFailed = Boolean(result.error);
-        bankDetails = result.data as BankDetails | null;
-      }
-      if (cancelled) return;
       setLoading(false);
-      setError(bankReadFailed ? 'No se pudieron consultar los datos SPEI. Contacta a soporte.' : ''); setAccess(entitlement.data); setSpeiRequest(currentRequest); setBank(bankDetails);
+      setError(''); setAccess(entitlement.data);
       setLegacyContract(subscriptions.data?.[0] ?? null);
-      setSeats(currentRequest?.seats ?? (entitlement.data?.active && !entitlement.data?.legacy ? entitlement.data.seats : registration.data?.employee_count ?? 1));
+      setSeats((entitlement.data?.active && !entitlement.data?.legacy ? entitlement.data.seats : registration.data?.employee_count ?? 1));
       if (revision > 0) window.dispatchEvent(new Event('billing-updated'));
     });
     return () => { cancelled = true; };
@@ -105,8 +90,8 @@ export default function BillingPanel({ organizationId, owner }: { organizationId
         try { message = (await invokeError.context.json()).error ?? message; } catch { /* Respuesta sin JSON. */ }
         throw new Error(message);
       }
-      if (typeof data?.checkoutUrl !== 'string') throw new Error(data?.error ?? 'Mercado Pago no devolvió el enlace de pago.');
-      window.location.assign(data.checkoutUrl);
+      if (typeof data?.url !== 'string') throw new Error(data?.error ?? 'Mercado Pago no devolvió el enlace de pago.');
+      window.location.assign(data.url);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo iniciar el pago.'); }
     finally { setCheckoutLoading(false); }
   }
@@ -140,7 +125,6 @@ export default function BillingPanel({ organizationId, owner }: { organizationId
   const trialEndLabel = access?.trial_ends_at ? new Date(access.trial_ends_at).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', dateStyle: 'long', timeStyle: 'short' }) : '';
   const invoiceEmailBody = encodeURIComponent(`Solicito el CFDI de mi pago de CHKDor.\n\nRFC del receptor:\nNombre o razón social:\nCódigo postal fiscal:\nRégimen fiscal:\nUso del CFDI:\n\nFecha e importe aproximados del pago (para localizarlo, opcional):\nCorreo para recibir los archivos XML/PDF (opcional):`);
   const invoiceEmailLink = `mailto:${supportEmail}?subject=Solicitud%20de%20CFDI%20CHKDOR&body=${invoiceEmailBody}`;
-  const receiptEmail = `mailto:${supportEmail}?subject=${encodeURIComponent('Comprobante de pago SPEI CHKDor')}&body=${encodeURIComponent(`Empresa (ID): ${organizationId}\nCupo solicitado: ${speiRequest?.seats ?? seats}\nImporte: $${Number(speiRequest?.monthly_amount ?? monthlyPrice(seats)).toLocaleString('es-MX')} MXN\nClave de rastreo SPEI:\n`)}`;
 
   return <section className="rounded-2xl border border-blue-200 bg-white p-5 sm:p-6">
     {owner && acceptedDocuments.length < 3 && <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
@@ -158,17 +142,6 @@ export default function BillingPanel({ organizationId, owner }: { organizationId
       {owner && cancelConfirm && <span className="ml-2 inline-flex flex-wrap items-center gap-2"><span>¿Confirmas que detengamos los cargos futuros?</span><button type="button" disabled={busy} onClick={() => void cancelLegacySubscription()} className="font-semibold underline disabled:opacity-50">{busy ? 'Cancelando…' : 'Sí, cancelar'}</button><button type="button" disabled={busy} onClick={() => setCancelConfirm(false)} className="underline">Volver</button></span>}
     </div>}
     {owner && <p className="mt-3 text-sm text-gray-600">¿Necesitas CFDI? <a href={invoiceEmailLink} className="font-semibold text-blue-800 underline">Enviar datos para facturación</a>. El correo es opcional para recibir el XML/PDF.</p>}
-    {speiRequest && <div className="mt-4 rounded-xl border border-teal-100 bg-teal-50 p-4 text-sm text-teal-950">
-      <p className="font-semibold">{speiRequest.status === 'pending' ? 'Solicitud pendiente de revisión' : speiRequest.status === 'approved' ? 'Solicitud autorizada · esperando pago' : speiRequest.status === 'paid' ? 'Última solicitud pagada' : speiRequest.status === 'rejected' ? 'Última solicitud rechazada' : `Solicitud: ${speiRequest.status}`}</p>
-      <p className="mt-1">{speiRequest.seats} colaboradores · ${Number(speiRequest.monthly_amount).toLocaleString('es-MX')} MXN al mes.</p>
-      {speiRequest.status === 'approved' && <button type="button" onClick={() => setSpeiDetailsOpen(value => !value)} className="mt-2 font-semibold underline">{speiDetailsOpen ? 'Ocultar detalles SPEI' : 'Consultar detalles SPEI de esta solicitud'}</button>}
-      {speiDetailsOpen && speiRequest.status === 'approved' && bank && <div className="mt-3 space-y-1 rounded-lg bg-white p-3">
-        <p><strong>Banco:</strong> {bank.bank}</p><p><strong>Beneficiario:</strong> {bank.beneficiary}</p><p><strong>CLABE:</strong> <span className="select-all font-mono">{bank.clabe}</span></p>
-        {bank.instructions && <p><strong>Instrucciones:</strong> {bank.instructions}</p>}
-        <p className="pt-2">Después de transferir, envía el comprobante y la clave de rastreo a <a className="font-semibold underline" href={receiptEmail}>{supportEmail}</a>. Administración activa el periodo después de verificar el abono.</p>
-      </div>}
-      {speiDetailsOpen && speiRequest.status === 'approved' && !bank && <p className="mt-2">Los datos bancarios no están disponibles. Contacta a soporte para continuar.</p>}
-    </div>}
     {owner && !loading && !oldContractMayCharge && mayStartSubscription && <div className="mt-4 space-y-3">
       <label className="block text-sm">Colaboradores a incluir<input type="number" min={1} max={100000} value={seats} onChange={event => setSeats(Number(event.target.value))} disabled={busy || access?.status === 'suspended'} className="mt-1 block w-full rounded-xl border border-gray-300 p-2.5" /></label>
       {Number.isInteger(seats) && seats >= 1 && seats <= 100000 ? <p className="text-sm text-gray-700">Total mensual: ${monthlyPrice(seats).toLocaleString('es-MX')} MXN, IVA incluido.</p> : <p role="alert" className="text-sm text-red-700">Introduce una cantidad entre 1 y 100,000.</p>}

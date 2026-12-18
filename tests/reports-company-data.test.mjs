@@ -9,7 +9,6 @@ import { readFileSync } from 'node:fs';
 // capturados, sin bloquear la exportación.
 const reports = readFileSync(new URL('../src/views/ReportsView.tsx', import.meta.url), 'utf8');
 const employees = readFileSync(new URL('../src/views/EmployeesView.tsx', import.meta.url), 'utf8');
-const dailyEmail = readFileSync(new URL('../supabase/functions/daily-report-email/index.ts', import.meta.url), 'utf8');
 
 test('reports define company columns from the organization record', () => {
   assert.match(reports, /const companyColumns = \['Empresa', 'RFC', 'Registro patronal'\];/);
@@ -59,13 +58,6 @@ test('employees Excel starts with company columns and filter covers them', () =>
 
 test('import template is not a report and stays without company columns', () => {
   assert.match(employees, /function downloadTemplate\(\)/);
-  assert.match(employees, /"Nombre,Puesto,WhatsApp,PIN,Estado/);
+  assert.match(employees, /"Nombre,Puesto,WhatsApp,Estado/);
 });
 
-test('daily report email shows company data when captured, without blocking', () => {
-  assert.match(dailyEmail, /select\('name,time_zone,legal_name,rfc,imss_employer_registration'\)/);
-  assert.match(dailyEmail, /organization\.legal_name\?\.trim\(\)/);
-  assert.match(dailyEmail, /`RFC \$\{organization\.rfc\.trim\(\)\}`/);
-  assert.match(dailyEmail, /`Registro patronal \$\{organization\.imss_employer_registration\.trim\(\)\}`/);
-  assert.match(dailyEmail, /companyLine \? `<p>\$\{escapeHtml\(companyLine\)\}<\/p>` : ''/);
-});

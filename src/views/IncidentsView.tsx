@@ -84,7 +84,7 @@ export default function IncidentsView({ organizationId, timeZone }: { organizati
   const [manualDate, setManualDate] = useState("");
   const [manualEndDate, setManualEndDate] = useState("");
   const [manualQuantity, setManualQuantity] = useState("1");
-  const usesDateRange = ["vacation", "permission", "sick_leave", "TRAB", "PCS", "PSS", "ATRB", "ATRY", "ENFG", "INC", "MAT", "VAC", "FINJ", "CAST", "L140", "DFT"].includes(manualType);
+  const usesDateRange = ["vacation", "permission", "sick_leave", "TRAB", "PCS", "PSS", "ATRB", "ATRY", "ENFG", "INC", "MAT", "VAC", "FINJ", "L140", "DFT"].includes(manualType);
   const rangeDays = manualDate && manualEndDate && manualEndDate >= manualDate
     ? Math.round((Date.parse(`${manualEndDate}T12:00:00Z`) - Date.parse(`${manualDate}T12:00:00Z`)) / 86_400_000) + 1 : 0;
   const [manualNote, setManualNote] = useState("");

@@ -2,9 +2,10 @@ import PremiumGate from "@/components/PremiumGate";
 import BillingPanel from "@/components/BillingPanel";
 import RegistrationSummary from "@/components/RegistrationSummary";
 import { useEffect, useState, type FormEvent } from "react";
-import { Building2, Save, MapPin, Plus } from "lucide-react";
+import { Building2, Save, MapPin, Plus, Trash2 } from "lucide-react";
 import CompanyAudit from "@/views/CompanyAudit";
-import WhatsAppSetupView from "@/views/WhatsAppSetupView";
+import CompanyWhatsAppCode from "@/components/CompanyWhatsAppCode";
+import WhatsAppDeliveryStatus from "@/components/WhatsAppDeliveryStatus";
 import { supabase } from "@/lib/supabase";
 
 type WorkCenter = { id: string; organization_id: string; name: string; address: string; active: boolean };
@@ -16,11 +17,10 @@ export default function CompanySettingsView({ organizationId, organizationName, 
   const [rfc, setRfc] = useState("");
   const [imssEmployerRegistration, setImssEmployerRegistration] = useState("");
   const [workCenters, setWorkCenters] = useState<WorkCenter[]>([]);
-  const [reportEmail, setReportEmail] = useState("");
-  const [reportSendHour, setReportSendHour] = useState(18);
-  const [reportEmailEnabled, setReportEmailEnabled] = useState(false);
-  const [reportEmailBusy, setReportEmailBusy] = useState(false);
-  const [reportEmailSaved, setReportEmailSaved] = useState(false);
+  const [holidays, setHolidays] = useState<{ id: string; holiday_date: string; name: string }[]>([]);
+  const [holidayDate, setHolidayDate] = useState("");
+  const [holidayName, setHolidayName] = useState("");
+  const [holidayBusy, setHolidayBusy] = useState(false);
   const [newCenterName, setNewCenterName] = useState("");
   const [newCenterAddress, setNewCenterAddress] = useState("");
   const [centerSaving, setCenterSaving] = useState(false);
@@ -39,8 +39,8 @@ export default function CompanySettingsView({ organizationId, organizationName, 
     void Promise.all([
       supabase.from("organizations").select("name,time_zone,created_by,legal_name,rfc,imss_employer_registration").eq("id", organizationId).single(),
       supabase.from("work_centers").select("id,organization_id,name,address,active").eq("organization_id", organizationId).order("name"),
-      supabase.from("daily_report_email_settings").select("recipient_email,send_hour,enabled").eq("organization_id", organizationId).maybeSingle(),
-    ]).then(async ([company, centers, reportEmailSettings]) => {
+      supabase.from("organization_holidays").select("id,holiday_date,name").eq("organization_id", organizationId).order("holiday_date"),
+    ]).then(async ([company, centers, holidayRows]) => {
       if (cancelled) return;
       if (company.error) setError(company.error.message);
       else if (company.data) {
@@ -54,12 +54,8 @@ export default function CompanySettingsView({ organizationId, organizationName, 
       }
       if (centers.error) setError(centers.error.message);
       else setWorkCenters(centers.data ?? []);
-      if (reportEmailSettings.error) setError(reportEmailSettings.error.message);
-      else if (reportEmailSettings.data) {
-        setReportEmail(reportEmailSettings.data.recipient_email);
-        setReportSendHour(reportEmailSettings.data.send_hour);
-        setReportEmailEnabled(reportEmailSettings.data.enabled);
-      }
+      if (holidayRows.error) setError(holidayRows.error.message);
+      else setHolidays(holidayRows.data ?? []);
     }).catch((cause) => { if (!cancelled) setError(cause instanceof Error ? cause.message : "No se pudo cargar la configuración."); });
     return () => { cancelled = true; };
   }, [organizationId]);
@@ -102,20 +98,26 @@ export default function CompanySettingsView({ organizationId, organizationName, 
     setCenterSaving(false);
   }
 
-  async function saveReportEmailSettings(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setReportEmailBusy(true); setReportEmailSaved(false); setError("");
-    try {
-      const { data: auth, error: authError } = await supabase.auth.getUser();
-      if (authError || !auth.user) throw new Error("Inicia sesión de nuevo para guardar la configuración.");
-      const { error: saveError } = await supabase.from("daily_report_email_settings").upsert({
-        organization_id: organizationId, recipient_email: reportEmail.trim(), send_hour: reportSendHour,
-        enabled: reportEmailEnabled, updated_by: auth.user.id, updated_at: new Date().toISOString(),
-      }, { onConflict: "organization_id" });
-      if (saveError) throw new Error(saveError.message);
-      setReportEmailSaved(true);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "No se pudo guardar el correo diario."); }
-    finally { setReportEmailBusy(false); }
+  async function addHoliday(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!holidayDate || holidayName.trim().length < 2) { setError("Escribe el nombre del día festivo y selecciona su fecha."); return; }
+    setHolidayBusy(true); setError("");
+    const { data, error: saveError } = await supabase.from("organization_holidays")
+      .insert({ organization_id: organizationId, holiday_date: holidayDate, name: holidayName.trim() })
+      .select("id,holiday_date,name").single();
+    if (saveError) setError(saveError.message);
+    else if (data) { setHolidays((current) => [...current, data].sort((a, b) => a.holiday_date.localeCompare(b.holiday_date))); setHolidayDate(""); setHolidayName(""); }
+    setHolidayBusy(false);
   }
+
+  async function removeHoliday(id: string) {
+    setHolidayBusy(true); setError("");
+    const { error: removeError } = await supabase.from("organization_holidays").delete().eq("organization_id", organizationId).eq("id", id);
+    if (removeError) setError(removeError.message);
+    else setHolidays((current) => current.filter((holiday) => holiday.id !== id));
+    setHolidayBusy(false);
+  }
+
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -126,17 +128,6 @@ export default function CompanySettingsView({ organizationId, organizationName, 
 
       <RegistrationSummary organizationId={organizationId} />
       <BillingPanel organizationId={organizationId} owner={owner} />
-      <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
-        <h2 className="font-semibold text-gray-900">Resumen diario por correo</h2>
-        <p className="mt-1 text-sm text-gray-500">Envía asistencia, horas registradas, incidencias y jornadas incompletas al cierre del día, según la zona horaria de la empresa.</p>
-        <form onSubmit={(event) => void saveReportEmailSettings(event)} className="mt-4 flex flex-wrap items-end gap-4">
-          <label className="min-w-64 flex-1 text-xs font-medium text-gray-600">Correo destinatario<input required type="email" maxLength={254} value={reportEmail} onChange={(event) => { setReportEmail(event.target.value); setReportEmailSaved(false); }} className="mt-1.5 block w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm text-gray-900" /></label>
-          <label className="text-xs font-medium text-gray-600">Hora local<select value={reportSendHour} onChange={(event) => { setReportSendHour(Number(event.target.value)); setReportEmailSaved(false); }} className="mt-1.5 block rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm text-gray-900">{Array.from({ length: 24 }, (_, hour) => <option key={hour} value={hour}>{String(hour).padStart(2, "0")}:00</option>)}</select></label>
-          <label className="flex items-center gap-2 pb-2 text-sm text-gray-700"><input type="checkbox" checked={reportEmailEnabled} onChange={(event) => { setReportEmailEnabled(event.target.checked); setReportEmailSaved(false); }} />Activar envío diario</label>
-          <button disabled={reportEmailBusy || !reportEmail.trim()} className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{reportEmailBusy ? "Guardando…" : "Guardar configuración"}</button>
-          {reportEmailSaved && <span role="status" className="text-sm font-medium text-emerald-700">Configuración guardada.</span>}
-        </form>
-      </section>
       <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
         <div className="mb-5 flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-blue-700"><Building2 className="h-5 w-5" /></span><div><h2 className="font-semibold text-gray-900">Datos del patrón</h2><p className="text-xs text-gray-500">Se incluirán en el encabezado del registro de asistencia</p></div></div>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -179,10 +170,32 @@ export default function CompanySettingsView({ organizationId, organizationName, 
         </div>}
       </section>}
       <PremiumGate organizationId={organizationId} onConfigure={() => window.scrollTo({ top: 0, behavior: "smooth" })}><CompanyAudit organizationId={organizationId} /></PremiumGate>
-      <details className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
-        <summary className="cursor-pointer font-semibold text-gray-900">Conexión con WhatsApp</summary>
-        <div className="mt-5"><WhatsAppSetupView key={organizationId} organizationId={organizationId} /></div>
-      </details>
+      <section className="space-y-5">
+        <CompanyWhatsAppCode organizationId={organizationId} />
+        <WhatsAppDeliveryStatus organizationId={organizationId} />
+      </section>
+      <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
+        <h2 className="font-semibold text-gray-900">Días festivos</h2>
+        <p className="mt-1 text-sm text-gray-500">Días festivos de la empresa, para no marcar falta en esas fechas.</p>
+        <form onSubmit={(event) => void addHoliday(event)} className="mt-4 flex flex-wrap items-end gap-3">
+          <label className="min-w-52 flex-1 text-sm font-medium text-gray-700">Nombre del día festivo
+            <input required minLength={2} maxLength={120} value={holidayName} onChange={(event) => setHolidayName(event.target.value)} className="mt-1 block w-full rounded-xl border border-gray-200 px-3 py-2.5" placeholder="Ej. Día de la Independencia" />
+          </label>
+          <label className="text-sm font-medium text-gray-700">Fecha
+            <input required type="date" value={holidayDate} onChange={(event) => setHolidayDate(event.target.value)} className="mt-1 block rounded-xl border border-gray-200 px-3 py-2.5" />
+          </label>
+          <button type="submit" disabled={holidayBusy} className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"><Plus className="h-4 w-4" />{holidayBusy ? "Agregando…" : "Agregar día festivo"}</button>
+        </form>
+        <div className="mt-4">
+          {holidays.map((holiday) => (
+            <article key={holiday.id} className="flex items-center justify-between gap-4 border-b border-gray-100 py-3 last:border-0">
+              <div><h3 className="font-semibold text-gray-900">{holiday.name}</h3><p className="mt-1 text-sm text-gray-500">{holiday.holiday_date}</p></div>
+              <button type="button" disabled={holidayBusy} onClick={() => void removeHoliday(holiday.id)} aria-label={`Eliminar ${holiday.name}`} className="rounded-lg p-2 text-red-600 hover:bg-red-50 disabled:opacity-50"><Trash2 className="h-4 w-4" /></button>
+            </article>
+          ))}
+          {!holidays.length && <p className="py-4 text-sm text-gray-500">Sin días festivos capturados.</p>}
+        </div>
+      </section>
     </div>
   );
 }
