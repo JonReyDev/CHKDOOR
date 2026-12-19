@@ -33,6 +33,8 @@ test('removed screens and functions are gone from the repo', () => {
     'src/views/WhatsAppSetupView.tsx',
     'src/components/ManualBillingAdmin.tsx',
     'supabase/functions/daily-report-email/index.ts',
+    'src/views/CompanyAudit.tsx',
+    'src/components/WhatsAppDeliveryStatus.tsx',
   ]) {
     assert.equal(existsSync(new URL(`../${path}`, import.meta.url)), false, path);
   }
@@ -66,9 +68,10 @@ test('employee form no longer asks PIN, Jornada or Modalidad', () => {
   assert.doesNotMatch(employees, /Nombre,Puesto,WhatsApp,PIN,Estado/);
 });
 
-test('settings keeps company code and delivery status, drops Meta guide and daily email', () => {
+test('settings keeps company code, drops delivery diagnostic, company history, Meta guide and daily email', () => {
   assert.match(settings, /CompanyWhatsAppCode/);
-  assert.match(settings, /WhatsAppDeliveryStatus/);
+  assert.doesNotMatch(settings, /WhatsAppDeliveryStatus|Mensajes que no pudieron entregarse|Actualizar diagnóstico/);
+  assert.doesNotMatch(settings, /CompanyAudit|Historial de cambios de la empresa/);
   assert.doesNotMatch(settings, /WhatsAppSetupView/);
   assert.doesNotMatch(settings, /daily_report_email_settings/);
   assert.doesNotMatch(settings, /Resumen diario por correo/);
