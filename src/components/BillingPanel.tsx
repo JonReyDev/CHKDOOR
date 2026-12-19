@@ -35,7 +35,8 @@ export default function BillingPanel({ organizationId, owner }: { organizationId
         setLoading(false); setError('No se pudo consultar la suscripción. Vuelve a intentar.'); return;
       }
       setLoading(false);
-      setError(''); setAccess(entitlement.data);
+      if (revision === 0) setError('');
+      setAccess(entitlement.data);
       setLegacyContract(subscriptions.data?.[0] ?? null);
       setSeats((entitlement.data?.active && !entitlement.data?.legacy ? entitlement.data.seats : registration.data?.employee_count ?? 1));
       if (revision > 0) window.dispatchEvent(new Event('billing-updated'));
@@ -77,7 +78,7 @@ export default function BillingPanel({ organizationId, owner }: { organizationId
       }
       if (data?.error) throw new Error(data.error);
       setCancelConfirm(false); setNotice(data?.message ?? 'Cancelación confirmada.'); setRevision(value => value + 1);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo confirmar la cancelación.'); }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo confirmar la cancelación.'); setRevision(value => value + 1); }
     finally { setBusy(false); }
   }
 
@@ -92,7 +93,7 @@ export default function BillingPanel({ organizationId, owner }: { organizationId
       }
       if (typeof data?.url !== 'string') throw new Error(data?.error ?? 'Mercado Pago no devolvió el enlace de pago.');
       window.location.assign(data.url);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo iniciar el pago.'); }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo iniciar el pago.'); setRevision(value => value + 1); }
     finally { setCheckoutLoading(false); }
   }
 
@@ -137,9 +138,9 @@ export default function BillingPanel({ organizationId, owner }: { organizationId
     <p className="mt-2 text-sm text-gray-600">{loading ? 'Consultando tu suscripción…' : access?.status === 'suspended' ? 'Servicio suspendido. Contacta a soporte.' : trialActive ? `Prueba gratis activa para ${access.seats} colaboradores hasta el ${trialEndLabel}. No se pidió una tarjeta; no habrá cargos si no autorizas la suscripción.` : trialExpired ? `La prueba terminó el ${trialEndLabel}. No se generó ningún cargo; decide si deseas continuar.` : access?.active ? `${access.manual ? 'Acceso de cortesía · ' : ''}${access.seats} colaboradores · vigente hasta ${access.paid_until ? new Date(access.paid_until).toLocaleDateString('es-MX', { timeZone: 'America/Mexico_City' }) : '—'}` : 'Elige una suscripción para activar el servicio.'}</p>
     <p className="mt-2 text-sm text-gray-700">CHKDor cuesta $249 MXN al mes, IVA incluido, hasta 10 colaboradores; cada colaborador adicional cuesta $29 MXN al mes. {trialActive ? 'Puedes contratar desde ahora: si autorizas el pago en Mercado Pago, tu mes pagado corre desde el día del pago y los días de prueba restantes no se suman al final.' : 'Mercado Pago procesa los pagos recurrentes después de que el propietario los autoriza.'}</p>
     {legacyContract && <p className="mt-2 text-sm text-gray-700">Autorización histórica de Mercado Pago: {legacyContract.status} · {legacyContract.seats} colaboradores · ${Number(legacyContract.monthly_amount).toLocaleString('es-MX')} MXN.</p>}
-    {oldContractMayCharge && <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"><strong>Autorización de Mercado Pago activa.</strong> Los cobros recurrentes se procesan con esa autorización.
-      {owner && !cancelConfirm && <button type="button" disabled={busy} onClick={() => setCancelConfirm(true)} className="ml-2 font-semibold underline disabled:opacity-50">Cancelar renovación anterior</button>}
-      {owner && cancelConfirm && <span className="ml-2 inline-flex flex-wrap items-center gap-2"><span>¿Confirmas que detengamos los cargos futuros?</span><button type="button" disabled={busy} onClick={() => void cancelLegacySubscription()} className="font-semibold underline disabled:opacity-50">{busy ? 'Cancelando…' : 'Sí, cancelar'}</button><button type="button" disabled={busy} onClick={() => setCancelConfirm(false)} className="underline">Volver</button></span>}
+    {oldContractMayCharge && <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">{legacyContract?.status === 'creating' ? <><strong>Intento de contratación pendiente.</strong> La creación en Mercado Pago no se confirmó; libéralo para poder contratar de nuevo.</> : <><strong>Autorización de Mercado Pago activa.</strong> Los cobros recurrentes se procesan con esa autorización.</>}
+      {owner && !cancelConfirm && <button type="button" disabled={busy} onClick={() => setCancelConfirm(true)} className="ml-2 font-semibold underline disabled:opacity-50">{legacyContract?.status === 'creating' ? 'Liberar intento pendiente' : 'Cancelar renovación anterior'}</button>}
+      {owner && cancelConfirm && <span className="ml-2 inline-flex flex-wrap items-center gap-2"><span>{legacyContract?.status === 'creating' ? '¿Confirmas liberar este intento? Si Mercado Pago sí lo creó, se cancela ahí.' : '¿Confirmas que detengamos los cargos futuros?'}</span><button type="button" disabled={busy} onClick={() => void cancelLegacySubscription()} className="font-semibold underline disabled:opacity-50">{busy ? 'Procesando…' : legacyContract?.status === 'creating' ? 'Sí, liberar' : 'Sí, cancelar'}</button><button type="button" disabled={busy} onClick={() => setCancelConfirm(false)} className="underline">Volver</button></span>}
     </div>}
     {owner && <p className="mt-3 text-sm text-gray-600">¿Necesitas CFDI? <a href={invoiceEmailLink} className="font-semibold text-blue-800 underline">Enviar datos para facturación</a>. El correo es opcional para recibir el XML/PDF.</p>}
     {owner && !loading && !oldContractMayCharge && mayStartSubscription && <div className="mt-4 space-y-3">

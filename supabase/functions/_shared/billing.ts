@@ -1,6 +1,6 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
-export type Contract = { id: string; organization_id: string; plan_id: string; seats: number; monthly_amount: number; provider_id: string | null; status: string; checkout_url: string | null; payment_method?: string };
+export type Contract = { id: string; organization_id: string; plan_id: string; seats: number; monthly_amount: number; provider_id: string | null; status: string; checkout_url: string | null; payment_method?: string; created_at?: string };
 export type MPSubscription = { id: string; external_reference: string; status: string; init_point?: string; last_modified: string; auto_recurring: { transaction_amount: number; currency_id: string; frequency: number; frequency_type: string } };
 export type Invoice = { id: number; preapproval_id: string; debit_date: string; payment?: { id: number; status: string } };
 export type Payment = { id: number; status: string; transaction_amount: number; transaction_amount_refunded?: number; currency_id: string; date_last_updated: string; date_approved?: string };
@@ -9,13 +9,64 @@ export function requiredEnv(name: string): string {
   if (!value) throw new Error(`Falta configurar ${name}.`);
   return value;
 }
+export class MercadoPagoError extends Error {
+  status: number;
+  constructor(status: number, detail: string) {
+    super(`Mercado Pago rechazó la solicitud (${status})${detail ? `: ${detail}` : ''}.`);
+    this.status = status;
+  }
+}
+export function mercadoPagoErrorDetail(bodyText: string): string {
+  try {
+    const body = JSON.parse(bodyText) as { message?: unknown; error?: unknown; cause?: Array<{ description?: unknown; code?: unknown }> };
+    const cause = Array.isArray(body.cause) ? body.cause[0] : undefined;
+    const detail = [body.message, cause?.description, body.error, cause?.code]
+      .find(value => typeof value === 'string' && value.trim()) as string | undefined;
+    return (detail ?? '').trim().slice(0, 300);
+  } catch {
+    return bodyText.trim().slice(0, 300);
+  }
+}
 export async function mp<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const response = await fetch(`https://api.mercadopago.com${path}`, {
     method, headers: { Authorization: `Bearer ${requiredEnv('MERCADOPAGO_ACCESS_TOKEN')}`, 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(6000),
   });
-  if (!response.ok) throw new Error(`Mercado Pago respondió ${response.status}.`);
+  if (!response.ok) {
+    // El cuerpo de error de Mercado Pago es la única pista de la causa
+    // (p. ej. payer_email inválido en modo prueba); sin registrarlo el
+    // frontend solo veía "400". Nunca incluye el access token.
+    const bodyText = await response.text().catch(() => '');
+    console.error('mercadopago_error', method, path.split('?')[0], response.status, bodyText.slice(0, 1000));
+    throw new MercadoPagoError(response.status, mercadoPagoErrorDetail(bodyText));
+  }
   return await response.json() as T;
+}
+export function resolvePayerEmail(ownerEmail: string | undefined, accessToken: string, testPayerEmail: string | undefined): string {
+  // En modo prueba (token TEST-) Mercado Pago exige que el pagador sea
+  // un usuario de prueba; con el correo real del propietario la
+  // creación de la suscripción se rechaza con 400. La variable solo
+  // aplica con token TEST-: en producción (APP_USR-) el pagador sigue
+  // siendo el propietario aunque la variable siga configurada.
+  if (!accessToken.startsWith('TEST-')) {
+    if (!ownerEmail?.trim()) throw new Error('No se pudo identificar el correo del propietario.');
+    return ownerEmail.trim();
+  }
+  const testEmail = testPayerEmail?.trim();
+  if (!testEmail) throw new Error('Falta configurar MERCADOPAGO_TEST_PAYER_EMAIL en Supabase con el correo de tu comprador de prueba de Mercado Pago para poder probar el cobro.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(testEmail)) throw new Error('MERCADOPAGO_TEST_PAYER_EMAIL no es un correo válido. Pon el correo de tu comprador de prueba de Mercado Pago.');
+  return testEmail;
+}
+export function payerEmailForCheckout(ownerEmail: string | undefined): string {
+  return resolvePayerEmail(ownerEmail, requiredEnv('MERCADOPAGO_ACCESS_TOKEN'), Deno.env.get('MERCADOPAGO_TEST_PAYER_EMAIL'));
+}
+export async function failCreatingReservation(db: SupabaseClient, contractId: string) {
+  // Libera una reserva que nunca llegó a crearse en Mercado Pago para
+  // que no bloquee reintentos: 'failed' ya existe en el esquema y no
+  // cuenta como autorización abierta.
+  const { error } = await db.from('billing_subscriptions').update({ status: 'failed' })
+    .eq('id', contractId).eq('status', 'creating');
+  if (error) throw new Error('No se pudo liberar la reserva pendiente.');
 }
 export function checkoutURL(value: unknown): string {
   if (typeof value !== 'string') throw new Error('Mercado Pago no devolvió el enlace de cobro.');
@@ -77,13 +128,25 @@ export async function applyInvoice(db: SupabaseClient, invoice: Invoice) {
   });
   if (saveError) throw new Error('No se pudo guardar el pago.');
 }
-export async function syncContract(db: SupabaseClient, contract: Contract) {
+export async function syncContract(db: SupabaseClient, contract: Contract): Promise<MPSubscription | null> {
   let remote: MPSubscription;
   if (contract.provider_id) remote = await mp<MPSubscription>(`/preapproval/${encodeURIComponent(contract.provider_id)}`);
   else {
     const search = await mp<{ results: MPSubscription[] }>(`/preapproval/search?external_reference=${contract.id}`);
     const matches = search.results.filter(row => row.external_reference === contract.id);
-    if (matches.length !== 1) throw new Error('La creación está pendiente de conciliación. No generes un segundo cobro.');
+    if (matches.length > 1) throw new Error('La creación está pendiente de conciliación. No generes un segundo cobro.');
+    if (matches.length === 0) {
+      // Mercado Pago no conoce esta reserva: la creación fue rechazada
+      // o nunca llegó. Si es reciente puede seguir en curso en otra
+      // petición; si ya pasaron minutos, se libera como fallida para
+      // poder reintentar en vez de quedar atorada en 'creating'.
+      const createdAt = Date.parse(contract.created_at ?? '');
+      if (Number.isFinite(createdAt) && Date.now() - createdAt < 5 * 60 * 1000) {
+        throw new Error('La creación está pendiente de conciliación. Espera unos minutos y vuelve a intentarlo.');
+      }
+      await failCreatingReservation(db, contract.id);
+      return null;
+    }
     remote = matches[0];
   }
   await storeSubscription(db, contract, remote);
