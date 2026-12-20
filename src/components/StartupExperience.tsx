@@ -3,7 +3,11 @@ import { animate, createScope, createTimeline, stagger } from 'animejs';
 import BrandLogo from './BrandLogo';
 import './startup.css';
 
-const SESSION_KEY = 'chkdor-startup-v1';
+// Preload de bienvenida: se muestra una vez por sesión de pestaña. La clave
+// subió a v2 con la landing corta (19 dic 2026) para que quien ya traía la
+// sesión marcada como vista vuelva a verlo una vez con el diseño nuevo;
+// recargar en la misma pestaña no lo repite.
+const SESSION_KEY = 'chkdor-startup-v2';
 function shouldShow() {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
   try { return sessionStorage.getItem(SESSION_KEY) !== 'seen'; } catch { return true; }

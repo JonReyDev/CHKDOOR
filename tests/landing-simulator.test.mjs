@@ -6,6 +6,9 @@ const landing = readFileSync(new URL('../src/views/LandingView.tsx', import.meta
 const pricing = readFileSync(new URL('../src/components/PricingSection.tsx', import.meta.url), 'utf8');
 const heroClock = readFileSync(new URL('../src/components/HeroClockShowcase.tsx', import.meta.url), 'utf8');
 const landingCss = readFileSync(new URL('../src/views/landing.css', import.meta.url), 'utf8');
+const mainTsx = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
+const startup = readFileSync(new URL('../src/components/StartupExperience.tsx', import.meta.url), 'utf8');
+const startupCss = readFileSync(new URL('../src/components/startup.css', import.meta.url), 'utf8');
 
 test('landing corta: secciones de la imagen aprobada, en orden', () => {
   // Orden de render en LandingView (los componentes Demo* se definen antes).
@@ -128,4 +131,22 @@ test('botones del hero con fondo y texto visibles (sin negro sobre negro)', () =
   assert.match(landingCss, /\.cd-plan-button \{[^}]*background:#f6e917; color:#090a0c/);
   assert.match(landingCss, /\.cd-plan-button-outline \{ background:#fff;[^}]*color:#1c5482/);
   assert.match(landingCss, /\.cd-final \.cd-button-light \{ background:#f6e917; color:#090a0c/);
+});
+
+test('preload de bienvenida sigue conectado y se ve una vez por sesión', () => {
+  // main.tsx envuelve la app con StartupExperience (el preload con logo).
+  assert.match(mainTsx, /import StartupExperience from '\.\/components\/StartupExperience';/);
+  assert.match(mainTsx, /<StartupExperience><App \/><\/StartupExperience>/);
+  // Clave v2: con la landing corta vuelve a verse una vez aunque la sesión
+  // ya trajera la v1 marcada como vista; recargar no lo repite.
+  assert.match(startup, /const SESSION_KEY = 'chkdor-startup-v2';/);
+  assert.match(startup, /sessionStorage\.getItem\(SESSION_KEY\) !== 'seen'/);
+  assert.match(startup, /sessionStorage\.setItem\(SESSION_KEY, 'seen'\)/);
+  // Logo, botón para omitir y salida garantizada aunque la animación se trabe.
+  assert.match(startup, /<BrandLogo inverse\/>/);
+  assert.match(startup, /Omitir animación/);
+  assert.match(startup, /window\.setTimeout\(finish, 3600\)/);
+  // Sin movimiento si el usuario lo pide, y overlay por encima de la landing.
+  assert.match(startup, /prefers-reduced-motion: reduce/);
+  assert.match(startupCss, /\.startup-root\{position:fixed;inset:0;z-index:1000\}/);
 });
