@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const landing = readFileSync(new URL('../src/views/LandingView.tsx', import.meta.url), 'utf8');
 const pricing = readFileSync(new URL('../src/components/PricingSection.tsx', import.meta.url), 'utf8');
+const heroClock = readFileSync(new URL('../src/components/HeroClockShowcase.tsx', import.meta.url), 'utf8');
 
 test('landing corta: secciones de la imagen aprobada, en orden', () => {
   // Orden de render en LandingView (los componentes Demo* se definen antes).
@@ -90,4 +91,19 @@ test('lenguaje legal honesto, sin prometer cumplimiento cerrado', () => {
   assert.match(landing, /Preparado para lo que piden las disposiciones/);
   assert.match(landing, /15 días siguientes/);
   assert.doesNotMatch(landing, /cumple la norma|100% conforme|garantiza el cumplimiento/i);
+});
+
+test('hero con reloj análogo vivo en la tarjeta azul', () => {
+  assert.match(landing, /<HeroClockShowcase \/>/);
+  // Análogo vivo con manecillas (ClockMark en modo live), hora CDMX cada segundo.
+  assert.match(heroClock, /<ClockMark mode="live" now=\{now\} timeZone="America\/Mexico_City"/);
+  assert.match(heroClock, /setInterval\(\(\) => setNow\(new Date\(\)\), 1000\)/);
+  assert.match(heroClock, /timeZone: 'America\/Mexico_City'/);
+  // Accesible: la hora va en el aria-label.
+  assert.match(heroClock, /aria-label=\{`Reloj análogo en vivo\. Hora de Ciudad de México: \$\{time\}/);
+  // La tarjeta conserva última checada, presentes, salidas y registro exportable.
+  for (const text of ['CDMX · TIEMPO REAL', 'CANAL ACTIVO', 'Hora de operación', 'Última checada', 'María González · Ventas', 'ENTRADA', 'Confirmada', '18/20', 'Presentes hoy', 'Salidas pendientes', 'CSV · PDF', 'Registro exportable']) {
+    assert.ok(heroClock.includes(text), `falta en la tarjeta del hero: ${text}`);
+  }
+  assert.doesNotMatch(heroClock.toLowerCase(), /ubicaci|gps|geolocal/);
 });

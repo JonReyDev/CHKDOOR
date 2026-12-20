@@ -147,27 +147,6 @@
 }
 .chkdor-landing .cd-pricing-button:hover,
 .chkdor-landing .cd-pricing-card.is-featured .cd-pricing-button:hover { background: #d3ce32; }
-.reference-landing .hero-clock-showcase {
-  background: linear-gradient(145deg, #ffffff20, #1c548266 42%, #090a0cd9);
-  box-shadow: 0 28px 70px #090a0c60, inset 0 1px #ffffff50, inset 0 -1px #f6e91720;
-}
-.reference-landing .hero-clock-showcase::before {
-  background: linear-gradient(125deg, #ffffff26, transparent 28% 72%, #c5004920);
-}
-.reference-landing .hero-clock-dial {
-  background: radial-gradient(circle at 30% 20%, #ffffff38, transparent 34%), radial-gradient(circle at 70% 82%, #f6e91720, transparent 38%), linear-gradient(145deg, #ffffff16, #090a0c60);
-  box-shadow: inset 0 2px 3px #ffffff42, inset 0 -12px 30px #090a0c40, 0 16px 35px #090a0c40;
-}
-.reference-landing .hero-clock-city,
-.reference-landing .hero-digital-label i,
-.reference-landing .hero-digital-brand b { color: var(--brand-yellow); }
-.reference-landing .hero-digital-label i { background: var(--brand-yellow); box-shadow: 0 0 10px var(--brand-yellow); }
-.reference-landing .hero-clock-digital {
-  background: linear-gradient(145deg, #ffffff24, #1c5482dd 48%, #090a0cf2);
-  box-shadow: inset 0 1px 0 #ffffff45, inset 0 0 32px #45a6cf55, 0 12px 30px #090a0c55;
-}
-.reference-landing .hero-clock-digital time { color: #f5f7f6; }
-
 /* React Bits inspired Circular Text seal and landing motion. */
 .reference-landing .hero-art { isolation: isolate; }
 .circular-badge {
@@ -610,32 +589,38 @@
 .cd-share-links { display:flex; flex-wrap:wrap; gap:8px 16px; margin-top:14px; }
 .cd-share-links a { color:#18359a; font-size:12px; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
 .cd-pricing-footnote { color:#40577c; font-weight:600; }
-.reference-landing .hero-art { display:grid; place-items:center; min-height:clamp(400px,46vw,620px); padding:clamp(20px,4vw,54px); overflow:hidden; border-radius:36px; background:radial-gradient(ellipse at 45% 40%,#2c4db4 0,#090a0c 55%,#102672 100%); }
-.hero-clock-showcase { position:relative; isolation:isolate; overflow:hidden; display:grid; grid-template-columns:minmax(190px,1fr) minmax(210px,.9fr); align-items:center; gap:clamp(10px,2vw,28px); width:min(100%,650px); padding:clamp(18px,3vw,38px); border:1px solid #ffffff50; border-radius:34px; background:linear-gradient(145deg,#ffffff20,#ffffff08 35%,#07184950); -webkit-backdrop-filter:blur(28px) saturate(175%); backdrop-filter:blur(28px) saturate(175%); box-shadow:0 28px 70px #07184970,inset 0 1px #ffffff50,inset 0 -1px #f6e91720; }
-.hero-clock-showcase::before { position:absolute; inset:0; z-index:0; border-radius:inherit; background:linear-gradient(125deg,#ffffff26,transparent 28% 72%,#f6e91712); content:""; pointer-events:none; }
-.hero-clock-showcase > * { position:relative; z-index:1; }
-.hero-clock-analog { display:grid; justify-items:center; gap:18px; }
-.hero-clock-label,.hero-clock-city,.hero-digital-label { color:#deedf1; font:600 9px/1.4 Inter,Arial,sans-serif; letter-spacing:.18em; text-align:center; }
-.hero-clock-dial { position:relative; isolation:isolate; display:grid; width:min(100%,300px); aspect-ratio:1; place-items:center; overflow:hidden; border:1px solid #ffffff42; border-radius:50%; background:radial-gradient(circle at 30% 20%,#ffffff38,transparent 34%),radial-gradient(circle at 70% 82%,#f6e91718,transparent 38%),linear-gradient(145deg,#ffffff16,#07184935); -webkit-backdrop-filter:blur(20px) saturate(175%); backdrop-filter:blur(20px) saturate(175%); box-shadow:inset 0 2px 3px #ffffff42,inset 0 -12px 30px #07184930,0 16px 35px #07184932; }
-.hero-clock-dial::after { position:absolute; inset:5%; border:1px solid #ffffff20; border-radius:50%; content:""; pointer-events:none; }
-.hero-clock-face { position:relative; z-index:1; display:block; width:min(90%,270px); filter:drop-shadow(0 12px 20px #07184966); }
-.hero-clock-city { color:#f6e917; }
-.hero-clock-digital { position:relative; display:flex; min-height:195px; flex-direction:column; justify-content:center; padding:23px 19px; overflow:hidden; border:1px solid #ffffff40; border-radius:20px; background:linear-gradient(145deg,#ffffff24,#07132f80 48%,#07132fbb); -webkit-backdrop-filter:blur(22px) saturate(180%); backdrop-filter:blur(22px) saturate(180%); box-shadow:inset 0 1px 0 #ffffff45,inset 0 0 32px #090a0c55,0 12px 30px #07184955; }
-.hero-digital-label { display:flex; align-items:center; gap:8px; color:#aebfe9; font-size:8px; }
-.hero-digital-label i { width:7px; height:7px; border-radius:50%; background:#f6e917; box-shadow:0 0 10px #f6e917; }
-.hero-clock-digital time { margin-top:14px; color:#f5f7f6; font:600 clamp(25px,3vw,41px)/1 Montserrat,Inter,sans-serif; letter-spacing:.035em; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.hero-digital-date { margin-top:12px; color:#aebfe9; font:11px/1.4 Inter,Arial,sans-serif; text-transform:capitalize; }
-.hero-digital-brand { display:flex; align-items:center; justify-content:space-between; margin-top:24px; padding-top:12px; border-top:1px solid #ffffff20; color:#deedf1; font:700 9px Inter,Arial,sans-serif; letter-spacing:.2em; }
-.hero-digital-brand b { color:#f6e917; font-size:8px; }
+/* Tarjeta azul del hero con reloj análogo vivo */
+.reference-landing .hero-art { display:grid; place-items:center; margin:0; padding:0; background:none; }
+.hero-clock-showcase { width:min(100%,640px); padding:clamp(20px,3vw,34px); border-radius:28px; background:linear-gradient(150deg,#1c5482,#16406a 70%); color:#f5f7f6; box-shadow:0 28px 60px #090a0c33; font-family:Inter,Arial,sans-serif; }
+.hero-clock-head { display:flex; align-items:center; justify-content:space-between; gap:14px; }
+.hero-clock-zone { color:#f6e917; font:700 10px/1.4 Inter,Arial,sans-serif; letter-spacing:.22em; }
+.hero-clock-live { display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:999px; background:#090a0c; color:#f5f7f6; font:700 9px/1 Inter,Arial,sans-serif; letter-spacing:.16em; }
+.hero-clock-live i { width:7px; height:7px; border-radius:50%; background:#f6e917; box-shadow:0 0 8px #f6e917; }
+.hero-clock-main { display:grid; grid-template-columns:minmax(170px,240px) 1fr; align-items:center; gap:clamp(16px,3vw,34px); margin-top:clamp(16px,2.6vw,28px); }
+.hero-clock-dial { display:grid; place-items:center; aspect-ratio:1; border-radius:50%; background:radial-gradient(circle at 32% 24%,#ffffff,#eef6fa 62%,#d9eaf3); box-shadow:inset 0 0 0 1px #ffffff,0 18px 36px #090a0c40; }
+.hero-clock-face { display:block; width:88%; }
+.hero-clock-side { display:flex; flex-direction:column; min-width:0; }
+.hero-clock-op-label { color:#cfe3ef; font:600 11px/1.4 Inter,Arial,sans-serif; }
+.hero-clock-digital { margin-top:4px; color:#ffffff; font:700 clamp(30px,4vw,44px)/1.05 Montserrat,Inter,sans-serif; letter-spacing:.02em; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.hero-clock-shift { margin-top:6px; color:#cfe3ef; font:11px/1.5 Inter,Arial,sans-serif; }
+.hero-clock-last { margin-top:16px; padding:13px 15px; border-radius:14px; background:#ffffff; color:#090a0c; box-shadow:0 12px 26px #090a0c2e; }
+.hero-clock-last-head { display:flex; justify-content:space-between; gap:10px; color:#40577c; font:600 10px/1.4 Inter,Arial,sans-serif; }
+.hero-clock-last-head b { color:#1c5482; font-variant-numeric:tabular-nums; }
+.hero-clock-last strong { display:block; margin-top:3px; font:700 13px/1.4 Inter,Arial,sans-serif; }
+.hero-clock-last-foot { display:flex; justify-content:space-between; gap:10px; margin-top:7px; padding-top:7px; border-top:1px solid #090a0c14; color:#40577c; font:700 9px/1.4 Inter,Arial,sans-serif; letter-spacing:.14em; }
+.hero-clock-ok { display:inline-flex; align-items:center; gap:4px; color:#1e7a4c; letter-spacing:.02em; }
+.hero-clock-stats { display:grid; grid-template-columns:1fr 1fr 1.2fr; gap:16px; margin-top:clamp(18px,2.6vw,28px); padding-top:18px; border-top:1px solid #ffffff2e; }
+.hero-clock-stats span { display:flex; flex-direction:column; gap:3px; }
+.hero-clock-stats strong { color:#ffffff; font:700 clamp(17px,2.2vw,22px)/1.1 Montserrat,Inter,sans-serif; font-variant-numeric:tabular-nums; }
+.hero-clock-stats .hero-clock-stat-lemon { color:#f6e917; }
+.hero-clock-stats small { color:#cfe3ef; font:10px/1.4 Inter,Arial,sans-serif; }
 @media(max-width:650px) {
-  .reference-landing .hero-art { min-height:0; padding:20px 14px; }
-  .hero-clock-showcase { grid-template-columns:1fr; max-width:390px; gap:18px; padding:19px; }
-  .hero-clock-face { width:min(58vw,220px); }
-  .hero-clock-dial { width:min(100%,260px); }
-  .hero-clock-analog { gap:10px; }
-  .hero-clock-digital { min-height:155px; align-items:center; padding:18px; }
-  .hero-digital-brand { width:100%; }
-  .hero-clock-digital time { font-size:clamp(30px,9vw,40px); }
+  .hero-clock-showcase { max-width:420px; padding:20px; }
+  .hero-clock-main { grid-template-columns:1fr; justify-items:center; text-align:center; }
+  .hero-clock-dial { width:min(62vw,230px); }
+  .hero-clock-side { align-items:center; width:100%; }
+  .hero-clock-last { width:100%; text-align:left; }
+  .hero-clock-stats { gap:10px; }
   .reference-landing .hero-actions { align-items:stretch; flex-direction:column; gap:8px; }
   .reference-landing .hero-actions .button { width:100%; }
   .reference-landing .hero-demo-link { justify-content:center; }
