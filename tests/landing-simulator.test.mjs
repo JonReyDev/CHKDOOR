@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 const landing = readFileSync(new URL('../src/views/LandingView.tsx', import.meta.url), 'utf8');
 const pricing = readFileSync(new URL('../src/components/PricingSection.tsx', import.meta.url), 'utf8');
 const heroClock = readFileSync(new URL('../src/components/HeroClockShowcase.tsx', import.meta.url), 'utf8');
+const landingCss = readFileSync(new URL('../src/views/landing.css', import.meta.url), 'utf8');
 
 test('landing corta: secciones de la imagen aprobada, en orden', () => {
   // Orden de render en LandingView (los componentes Demo* se definen antes).
@@ -106,4 +107,25 @@ test('hero con reloj análogo vivo en la tarjeta azul', () => {
     assert.ok(heroClock.includes(text), `falta en la tarjeta del hero: ${text}`);
   }
   assert.doesNotMatch(heroClock.toLowerCase(), /ubicaci|gps|geolocal/);
+});
+
+test('botones del hero con fondo y texto visibles (sin negro sobre negro)', () => {
+  // La regla vieja .hero-copy .hero-actions .button pinta fondo #090a0c con
+  // 4 clases; las del hero corto deben llevar la misma especificidad
+  // (incluir .hero-actions) y venir después para ganar.
+  assert.match(landingCss, /\.hero-copy \.hero-actions \.hero-button-primary \{ background:#f6e917; color:#090a0c; \}/);
+  assert.match(landingCss, /\.hero-copy \.hero-actions \.hero-button-primary:hover \{ background:#e4dc10; \}/);
+  assert.match(landingCss, /\.hero-copy \.hero-actions \.hero-button-outline \{ background:#fff; color:#090a0c; border:1px solid #c9d4dc; \}/);
+  assert.match(landingCss, /\.hero-copy \.hero-actions \.hero-button-outline:hover \{ background:#f5f7f6; \}/);
+  assert.match(landingCss, /\.hero-button-primary:focus-visible/);
+  assert.match(landingCss, /\.hero-button-outline:focus-visible/);
+  // Sin la versión corta de 3 clases que perdía contra el fondo negro.
+  assert.doesNotMatch(landingCss, /\.hero-copy \.hero-button-(primary|outline)[\s:{]/);
+  // El resto de botones de la landing corta con fondo y texto definidos.
+  assert.match(landingCss, /\.cd-sim-actions \.cd-sim-send \{ background:#f6e917;[^}]*color:#090a0c/);
+  assert.match(landingCss, /\.cd-demo-ctas \.cd-button \{ background:#1c5482/);
+  assert.match(landingCss, /\.cd-demo-form-foot \.cd-button \{ background:#1c5482/);
+  assert.match(landingCss, /\.cd-plan-button \{[^}]*background:#f6e917; color:#090a0c/);
+  assert.match(landingCss, /\.cd-plan-button-outline \{ background:#fff;[^}]*color:#1c5482/);
+  assert.match(landingCss, /\.cd-final \.cd-button-light \{ background:#f6e917; color:#090a0c/);
 });

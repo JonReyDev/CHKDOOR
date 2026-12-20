@@ -648,10 +648,15 @@
 .reference-landing .links .button::after { display:none; }
 .reference-landing .hero-actions { display:flex; gap:14px; flex-wrap:wrap; margin-top:28px; }
 .reference-landing .hero-copy .hero-actions .button { margin-top:0; border-radius:6px; min-height:50px; }
-.reference-landing .hero-copy .hero-button-primary { background:#f6e917; color:#090a0c; }
-.reference-landing .hero-copy .hero-button-primary:hover { background:#e4dc10; }
-.reference-landing .hero-copy .hero-button-outline { background:#fff; color:#090a0c; border:1px solid #c9d4dc; }
-.reference-landing .hero-copy .hero-button-outline:hover { background:#f5f7f6; }
+/* Especificidad completa con .hero-actions: la regla vieja
+   .hero-copy .hero-actions .button (fondo #090a0c) ganaba a estas y
+   dejaba fondo negro con texto oscuro, botones sin texto visible. */
+.reference-landing .hero-copy .hero-actions .hero-button-primary { background:#f6e917; color:#090a0c; }
+.reference-landing .hero-copy .hero-actions .hero-button-primary:hover { background:#e4dc10; }
+.reference-landing .hero-copy .hero-actions .hero-button-outline { background:#fff; color:#090a0c; border:1px solid #c9d4dc; }
+.reference-landing .hero-copy .hero-actions .hero-button-outline:hover { background:#f5f7f6; }
+.reference-landing .hero-copy .hero-actions .hero-button-primary:focus-visible,
+.reference-landing .hero-copy .hero-actions .hero-button-outline:focus-visible { outline:3px solid #1c5482; outline-offset:3px; }
 .reference-landing .hero-actions .button::after { display:none; }
 .reference-landing .hero-proof { display:flex; align-items:center; gap:18px; flex-wrap:wrap; margin-top:22px; padding-top:18px; border-top:1px solid #dbe3e5; font-size:13px; font-weight:600; }
 .reference-landing .hero-proof span { display:inline-flex; align-items:center; gap:6px; }
