@@ -32,7 +32,7 @@ test('trial copy is honest about when the paid month runs', () => {
   assert.doesNotMatch(panel, /después de la prueba/);
   assert.match(panel, /no habrá cargos si no autorizas la suscripción/);
   // Precio intacto.
-  assert.match(panel, /\$249 MXN al mes, IVA incluido, hasta 10 colaboradores; cada colaborador adicional cuesta \$29 MXN al mes/);
+  assert.match(panel, /\$289 MXN al mes, IVA incluido, hasta 10 colaboradores; cada colaborador adicional cuesta \$29 MXN al mes/);
 });
 
 test('reserve_billing_checkout exempts only the trial, not a paid period', () => {

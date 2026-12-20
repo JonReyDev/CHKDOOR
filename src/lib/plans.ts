@@ -1,5 +1,5 @@
 export const INCLUDED_EMPLOYEES = 10;
-export const MONTHLY_BASE_PRICE = 249;
+export const MONTHLY_BASE_PRICE = 289;
 export const ADDITIONAL_EMPLOYEE_PRICE = 29;
 
 export function monthlyPrice(employeeCount: number): number {
@@ -11,7 +11,7 @@ export const PLANS = [
   {
     id: "empresa",
     name: "CHKDor",
-    price: "$249",
+    price: "$289",
     note: "MXN al mes · IVA incluido · hasta 10 colaboradores",
     items: [
       "Control de asistencia por WhatsApp y checador",
