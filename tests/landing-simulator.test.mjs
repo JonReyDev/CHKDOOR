@@ -150,3 +150,20 @@ test('preload de bienvenida sigue conectado y se ve una vez por sesión', () => 
   assert.match(startup, /prefers-reduced-motion: reduce/);
   assert.match(startupCss, /\.startup-root\{position:fixed;inset:0;z-index:1000\}/);
 });
+
+test('acceso de inicio de sesión en la nav y registro claro', () => {
+  // Iniciar sesión visible en la nav, junto a Pedir demo, a la ruta real
+  // de login de la app (/login abre AuthView en modo login).
+  assert.match(landing, /<a className="nav-login" href="\/login">Iniciar sesión<\/a>\s*<a className="button" href="#solicitar-demo">Pedir demo<\/a>/);
+  // Crear cuenta sigue claro: precios y cierre llevan a registro
+  // (/login?registro=1 abre AuthView en modo signup).
+  assert.match(landing, /const href = '\/login\?registro=1';/);
+  assert.match(landing, /<PricingSection href=\{href\} signedIn=\{false\} \/>/);
+  assert.match(landing, /<a className="cd-button cd-button-light" href=\{href\}>\{cta\}/);
+  assert.match(landing, /const cta = 'Comenzar con mi equipo';/);
+  // En móvil la nav no se satura: se oculta el enlace duplicado a la demo
+  // y el acceso a sesión permanece visible.
+  assert.match(landing, /<a className="nav-demo-link" href="#solicitar-demo">Solicitar demo<\/a>/);
+  assert.match(landingCss, /@media\(max-width:767px\)\{[\s\S]*?\.reference-landing \.links \.nav-demo-link \{ display:none; \}/);
+  assert.doesNotMatch(landingCss, /\.nav-login \{ display:none/);
+});
