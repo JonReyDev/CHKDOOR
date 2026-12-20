@@ -725,3 +725,12 @@
   .chkdor-landing .cd-scope, .chkdor-landing .cd-pricing-two, .chkdor-landing .cd-faq { padding-top:60px; padding-bottom:60px; }
   .reference-landing .hero-actions { flex-direction:column; align-items:stretch; }
 }
+
+/* Acceso de clientes existentes en la nav, junto a Pedir demo. */
+.reference-landing .links .nav-login { color:#1c5482; font-weight:800; }
+.reference-landing .links .nav-login:focus-visible { outline:2px solid #1c5482; outline-offset:3px; border-radius:4px; }
+@media(max-width:767px){
+  /* En móvil se oculta el enlace duplicado a la demo (queda el botón
+     Pedir demo) para que Iniciar sesión quepa sin saturar la nav. */
+  .reference-landing .links .nav-demo-link { display:none; }
+}

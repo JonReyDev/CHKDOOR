@@ -156,9 +156,10 @@ export default function LandingView() {
       <nav className="links" aria-label="Navegación principal">
         <a href="#beneficios">Funciones</a>
         <a href="#demo">Demo en vivo</a>
-        <a href="#solicitar-demo">Solicitar demo</a>
+        <a className="nav-demo-link" href="#solicitar-demo">Solicitar demo</a>
         <a href="#precios">Precios</a>
         <a href="#preguntas">Preguntas</a>
+        <a className="nav-login" href="/login">Iniciar sesión</a>
         <a className="button" href="#solicitar-demo">Pedir demo</a>
       </nav>
     </div>
