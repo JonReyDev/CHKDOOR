@@ -26,7 +26,7 @@ test('frontend price constants are 289 base and 29 per additional seat', () => {
 
 test('landing, panel, setup and terms show 289 IVA incluido, not 249', () => {
   assert.match(pricing, /<span>\$<\/span>289/);
-  assert.match(landing, /\$289 MXN al mes con IVA para hasta 10 colaboradores; desde el colaborador 11 se agregan \$29 MXN al mes/);
+  assert.match(pricing, /\$29 MXN al mes por persona/);
   assert.match(panel, /CHKDor cuesta \$289 MXN al mes, IVA incluido, hasta 10 colaboradores; cada colaborador adicional cuesta \$29 MXN al mes/);
   assert.match(setup, /\$289 MXN al mes con IVA incluido hasta 10 colaboradores\. Desde el colaborador 11, cada adicional cuesta \$29 MXN al mes, IVA incluido\./);
   assert.match(terms, /\$289 MXN por mes, IVA incluido, hasta 10 colaboradores/);

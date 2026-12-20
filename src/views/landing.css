@@ -656,3 +656,82 @@
 .chkdor-landing .cd-boss-view td{padding:8px 8px 8px 0;border-bottom:1px solid #e3ebef}
 .chkdor-landing .cd-boss-view p:last-child{font-size:12px;color:#40577c;line-height:1.8;margin:12px 0 0}
 @media(max-width:650px){.chkdor-landing .cd-chat-body{min-height:0}.chkdor-landing .cd-sim-actions button{flex-basis:100%}}
+
+
+/* Landing corta (imagen aprobada por Jony, 19 dic 2026) */
+.reference-landing .links .button { background:#1c5482; color:#fff; min-height:44px; padding:9px 18px; border-radius:6px; }
+.reference-landing .links .button::after { display:none; }
+.reference-landing .hero-actions { display:flex; gap:14px; flex-wrap:wrap; margin-top:28px; }
+.reference-landing .hero-copy .hero-actions .button { margin-top:0; border-radius:6px; min-height:50px; }
+.reference-landing .hero-copy .hero-button-primary { background:#f6e917; color:#090a0c; }
+.reference-landing .hero-copy .hero-button-primary:hover { background:#e4dc10; }
+.reference-landing .hero-copy .hero-button-outline { background:#fff; color:#090a0c; border:1px solid #c9d4dc; }
+.reference-landing .hero-copy .hero-button-outline:hover { background:#f5f7f6; }
+.reference-landing .hero-actions .button::after { display:none; }
+.reference-landing .hero-proof { display:flex; align-items:center; gap:18px; flex-wrap:wrap; margin-top:22px; padding-top:18px; border-top:1px solid #dbe3e5; font-size:13px; font-weight:600; }
+.reference-landing .hero-proof span { display:inline-flex; align-items:center; gap:6px; }
+.reference-landing .hero-proof small { color:#465e67; font-weight:400; }
+.chkdor-landing .cd-features { border-top:0; gap:22px; }
+.chkdor-landing .cd-feature-card { background:#fff; border:1px solid #dbe3e5; border-radius:16px; padding:28px; }
+.chkdor-landing .cd-feature-card .cd-feature-top span { color:#c50049; font-weight:700; }
+.chkdor-landing .cd-demo-grid { align-items:start; gap:64px; }
+.chkdor-landing .cd-sim-choose { font-size:13px; font-weight:700; margin:26px 0 10px; }
+.chkdor-landing .cd-sim-people { display:flex; gap:14px; flex-wrap:wrap; }
+.chkdor-landing .cd-sim-people button { text-align:left; background:#fff; border:1px solid #c9d4dc; border-radius:12px; padding:12px 18px; display:flex; flex-direction:column; gap:2px; }
+.chkdor-landing .cd-sim-people button.is-active { border-color:#1c5482; box-shadow:0 0 0 1px #1c5482; }
+.chkdor-landing .cd-sim-people small { color:#40577c; }
+.chkdor-landing .cd-boss-head { display:flex; align-items:center; justify-content:space-between; gap:14px; }
+.chkdor-landing .cd-boss-head .cd-eyebrow { margin:0; color:#1c5482; }
+.chkdor-landing .cd-boss-head > span { font-size:11px; background:#edf2f3; border-radius:999px; padding:4px 12px; color:#40577c; }
+.chkdor-landing .cd-chat-head { background:#1c5482; }
+.chkdor-landing .cd-sim-actions .cd-sim-send { background:#f6e917; border-color:#f6e917; color:#090a0c; font-weight:700; }
+.chkdor-landing .cd-sim-actions button:disabled { opacity:.45; cursor:default; }
+.chkdor-landing .cd-demo-ctas { margin-top:26px; }
+.chkdor-landing .cd-demo-ctas .cd-button { background:#1c5482; border-radius:8px; }
+.chkdor-landing .cd-demo-request-grid { display:grid; grid-template-columns:1fr 1.1fr; gap:64px; align-items:start; }
+.chkdor-landing .cd-demo-request h2 span { color:#1c5482; }
+.chkdor-landing .cd-demo-request-grid > div > p:not(.cd-eyebrow) { color:#40577c; font-size:15px; line-height:1.85; max-width:460px; }
+.chkdor-landing .cd-demo-request-list { list-style:none; padding:0; margin:26px 0 0; display:grid; gap:12px; font-size:14px; }
+.chkdor-landing .cd-demo-request-list li { display:flex; align-items:center; gap:10px; }
+.chkdor-landing .cd-demo-request-list svg { color:#1c5482; flex-shrink:0; }
+.chkdor-landing .cd-demo-form { background:#fff; border:1px solid #dbe3e5; border-radius:18px; padding:30px; display:grid; grid-template-columns:1fr 1fr; gap:20px; box-shadow:0 18px 40px #090a0c0d; }
+.chkdor-landing .cd-demo-form label { display:flex; flex-direction:column; gap:8px; font-size:13px; font-weight:600; }
+.chkdor-landing .cd-demo-form input, .chkdor-landing .cd-demo-form select { font:inherit; font-weight:400; padding:12px 14px; border:1px solid #c9d4dc; border-radius:8px; background:#fff; color:#090a0c; min-height:48px; }
+.chkdor-landing .cd-demo-form-foot { grid-column:1 / -1; display:flex; align-items:center; justify-content:space-between; gap:20px; flex-wrap:wrap; }
+.chkdor-landing .cd-demo-form-foot p { margin:0; font-size:12px; color:#40577c; max-width:300px; }
+.chkdor-landing .cd-demo-form-foot .cd-button { background:#1c5482; border:0; border-radius:8px; gap:12px; }
+.chkdor-landing .cd-scope { padding-top:90px; padding-bottom:90px; }
+.chkdor-landing .cd-scope-grid { display:grid; grid-template-columns:1.1fr 1fr 1fr; gap:28px; align-items:start; }
+.chkdor-landing .cd-scope-grid h2 { margin:16px 0 18px; }
+.chkdor-landing .cd-scope-grid > div > p:not(.cd-eyebrow) { color:#40577c; font-size:14px; line-height:1.9; margin:0; }
+.chkdor-landing .cd-scope-grid .cd-scope-card { display:block; border-left:0; border-radius:16px; padding:28px; background:#edf2f3; }
+.chkdor-landing .cd-scope-grid .cd-scope-card h3 { margin:0 0 14px; font-size:16px; }
+.chkdor-landing .cd-scope-grid .cd-scope-card p { color:#40577c; font-size:14px; line-height:1.85; margin:0; }
+.chkdor-landing .cd-pricing-two { background:#edf2f3; padding:90px 0; }
+.chkdor-landing .cd-pricing-two .cd-pricing-head { text-align:left; margin:0 0 40px; }
+.chkdor-landing .cd-pricing-two .cd-pricing-head h2 span { color:#576b8d; }
+.chkdor-landing .cd-pricing-cards { display:grid; grid-template-columns:1fr 1fr; gap:24px; }
+.chkdor-landing .cd-plan-card { background:#fff; border:1px solid #dbe3e5; border-radius:18px; padding:34px; display:flex; flex-direction:column; }
+.chkdor-landing .cd-plan-card.is-featured { border-color:#1c5482; box-shadow:0 0 0 1px #1c5482; }
+.chkdor-landing .cd-plan-kicker { font-size:11px; font-weight:700; letter-spacing:.16em; color:#1c5482; margin:0; }
+.chkdor-landing .cd-plan-top { display:flex; align-items:center; justify-content:space-between; gap:14px; }
+.chkdor-landing .cd-plan-badge { background:#f6e917; color:#090a0c; font-size:11px; font-weight:700; border-radius:999px; padding:5px 12px; }
+.chkdor-landing .cd-plan-card h3 { font-size:30px; margin:18px 0 12px; }
+.chkdor-landing .cd-plan-card > p:not(.cd-plan-kicker) { color:#40577c; font-size:14px; line-height:1.85; margin:0 0 28px; }
+.chkdor-landing .cd-plan-button { margin-top:auto; display:inline-flex; align-items:center; justify-content:center; gap:12px; background:#f6e917; color:#090a0c; font-weight:700; font-size:14px; min-height:52px; padding:14px 22px; border-radius:8px; }
+.chkdor-landing .cd-plan-button:hover { background:#e4dc10; }
+.chkdor-landing .cd-plan-button-outline { background:#fff; border:1px solid #1c5482; color:#1c5482; }
+.chkdor-landing .cd-plan-button-outline:hover { background:#edf2f3; }
+.chkdor-landing .cd-faq { padding-top:90px; }
+.chkdor-landing .cd-faq-contact { color:#40577c; font-size:14px; line-height:1.85; }
+.chkdor-landing .cd-final .cd-button-light { background:#f6e917; color:#090a0c !important; border-radius:8px; }
+@media(max-width:900px){
+  .chkdor-landing .cd-demo-request-grid, .chkdor-landing .cd-scope-grid { grid-template-columns:1fr; gap:36px; }
+  .chkdor-landing .cd-pricing-cards { grid-template-columns:1fr; }
+  .chkdor-landing .cd-demo-grid { gap:40px; }
+}
+@media(max-width:650px){
+  .chkdor-landing .cd-demo-form { grid-template-columns:1fr; padding:24px; }
+  .chkdor-landing .cd-scope, .chkdor-landing .cd-pricing-two, .chkdor-landing .cd-faq { padding-top:60px; padding-bottom:60px; }
+  .reference-landing .hero-actions { flex-direction:column; align-items:stretch; }
+}
