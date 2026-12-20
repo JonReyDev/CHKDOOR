@@ -29,7 +29,7 @@ export default function PricingSection({ href, signedIn }: PricingSectionProps) 
               <span className="cd-pricing-popular"><Sparkles aria-hidden="true" /> Todo incluido</span>
             </div>
             <p className="cd-pricing-description">Todas las herramientas de CHKDor para llevar el control de tu equipo.</p>
-            <p className="cd-pricing-price"><span>$</span>249</p>
+            <p className="cd-pricing-price"><span>$</span>289</p>
             <p className="cd-pricing-note">MXN al mes · IVA incluido</p>
             <div className="cd-pricing-included"><Users aria-hidden="true" /><strong>Hasta 10 colaboradores incluidos</strong></div>
             <div className="cd-pricing-calculator">

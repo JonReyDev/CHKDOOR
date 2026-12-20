@@ -6,9 +6,9 @@ const landing = readFileSync(new URL('../src/views/LandingView.tsx', import.meta
 const pricing = readFileSync(new URL('../src/components/PricingSection.tsx', import.meta.url), 'utf8');
 
 test('landing muestra precio oficial y demo por WhatsApp', () => {
-  assert.match(landing, /\$249 MXN al mes/);
+  assert.match(landing, /\$289 MXN al mes/);
   assert.match(landing, /\$29 MXN al mes/);
-  assert.match(pricing, />249</);
+  assert.match(pricing, />289</);
   assert.match(landing, /https:\/\/wa\.me\/525540189739/);
   assert.match(landing, /Pedir demo por WhatsApp/);
 });
