@@ -3,13 +3,7 @@ import { Check, History, X } from "lucide-react";
 import AnimatedModal from "@/components/AnimatedModal";
 import { supabase, type ClockEntry } from "@/lib/supabase";
 import { allRows } from "@/lib/query";
-
-const movementLabels: Record<ClockEntry["type"], string> = {
-  in: "Entrada",
-  out: "Salida",
-  break_start: "Inicio de pausa",
-  break_end: "Fin de pausa",
-};
+import { movementLabels } from "@/lib/movement-labels";
 
 function formatDateTime(value: string, timeZone: string) {
   return new Date(value).toLocaleString("es-MX", {

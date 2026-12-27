@@ -11,6 +11,7 @@ export default function BillingPanel({ organizationId, owner }: { organizationId
   const [access, setAccess] = useState<Entitlement | null>(null);
   const [legacyContract, setLegacyContract] = useState<Contract | null>(null);
   const [seats, setSeats] = useState(1);
+  const [payerEmail, setPayerEmail] = useState('');
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -85,7 +86,7 @@ export default function BillingPanel({ organizationId, owner }: { organizationId
   async function startCheckout() {
     setCheckoutLoading(true); setError(''); setNotice('');
     try {
-      const { data, error: invokeError } = await supabase.functions.invoke('billing-checkout', { body: { organizationId, action: 'checkout', seats } });
+      const { data, error: invokeError } = await supabase.functions.invoke('billing-checkout', { body: { organizationId, action: 'checkout', seats, payerEmail: payerEmail.trim() } });
       if (invokeError) {
         let message = 'No se pudo iniciar el pago con Mercado Pago.';
         try { message = (await invokeError.context.json()).error ?? message; } catch { /* Respuesta sin JSON. */ }
@@ -145,8 +146,9 @@ export default function BillingPanel({ organizationId, owner }: { organizationId
     {owner && <p className="mt-3 text-sm text-gray-600">¿Necesitas CFDI? <a href={invoiceEmailLink} className="font-semibold text-blue-800 underline">Enviar datos para facturación</a>. El correo es opcional para recibir el XML/PDF.</p>}
     {owner && !loading && !oldContractMayCharge && mayStartSubscription && <div className="mt-4 space-y-3">
       <label className="block text-sm">Colaboradores a incluir<input type="number" min={1} max={100000} value={seats} onChange={event => setSeats(Number(event.target.value))} disabled={busy || access?.status === 'suspended'} className="mt-1 block w-full rounded-xl border border-gray-300 p-2.5" /></label>
+      <label className="block text-sm">Correo de tu cuenta de Mercado Pago<input type="email" autoComplete="email" required value={payerEmail} onChange={event => setPayerEmail(event.target.value)} placeholder="nombre@correo.com" disabled={busy || checkoutLoading} className="mt-1 block w-full rounded-xl border border-gray-300 p-2.5" /><span className="mt-1 block text-xs text-gray-500">Debe ser el correo de una cuenta activa de Mercado Pago. Puede ser distinto al correo de acceso a CHKDor.</span></label>
       {Number.isInteger(seats) && seats >= 1 && seats <= 100000 ? <p className="text-sm text-gray-700">Total mensual: ${monthlyPrice(seats).toLocaleString('es-MX')} MXN, IVA incluido.</p> : <p role="alert" className="text-sm text-red-700">Introduce una cantidad entre 1 y 100,000.</p>}
-      {acceptedDocuments.length === 3 && <button type="button" onClick={() => void startCheckout()} disabled={checkoutLoading || busy || loading || !Number.isInteger(seats) || seats < 1 || seats > 100000} className="rounded-xl bg-blue-800 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{checkoutLoading ? 'Conectando con Mercado Pago…' : trialActive ? 'Contratar ahora con Mercado Pago' : trialExpired ? 'Elegir continuar con Mercado Pago' : 'Iniciar suscripción con Mercado Pago'}</button>}
+      {acceptedDocuments.length === 3 && <button type="button" onClick={() => void startCheckout()} disabled={checkoutLoading || busy || loading || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payerEmail.trim()) || !Number.isInteger(seats) || seats < 1 || seats > 100000} className="rounded-xl bg-blue-800 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{checkoutLoading ? 'Conectando con Mercado Pago…' : trialActive ? 'Contratar ahora con Mercado Pago' : trialExpired ? 'Elegir continuar con Mercado Pago' : 'Iniciar suscripción con Mercado Pago'}</button>}
       <p className="text-xs text-gray-500">No se iniciará ningún cargo hasta que autorices la suscripción en Mercado Pago.</p>
     </div>}
     {notice && <p role="status" className="mt-3 text-sm text-green-800">{notice}</p>}

@@ -20,7 +20,7 @@ function setup({ role='owner', paymentStatus='approved', amount=249, refundedAmo
  let shared=readFileSync(new URL('../supabase/functions/_shared/billing.ts',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replace(/^export /gm,'');
  const context=vm.createContext({Request,Response,URL,AbortSignal,Date,console:{error(){}},WebhookSignatureValidator,
   withSupabase(_config,handler){return handler;},
-  Deno:{env:{get(name){return {MERCADOPAGO_ACCESS_TOKEN:'test-token',MERCADOPAGO_WEBHOOK_SECRET:'test-secret',BILLING_APP_URL:'https://example.test',MERCADOPAGO_CHECKOUT_ENABLED:'true',...env}[name];}}},
+  Deno:{env:{get(name){return {MERCADOPAGO_ACCESS_TOKEN:'test-token',MERCADOPAGO_WEBHOOK_SECRET:'test-secret',MERCADOPAGO_CREDENTIALS_MODE:'production',BILLING_APP_URL:'https://example.test',MERCADOPAGO_CHECKOUT_ENABLED:'true',...env}[name];}}},
   fetch:async(url,options)=>{
    calls.push({url,body:options.body?JSON.parse(options.body):null});
    if(url.includes('/v1/payments/'))return Response.json({id:7,status:paymentStatus,transaction_amount:amount,transaction_amount_refunded:refundedAmount,currency_id:'MXN',date_approved:approvalDate,date_last_updated:'2026-11-05T11:00:00Z'});
@@ -36,7 +36,7 @@ function setup({ role='owner', paymentStatus='approved', amount=249, refundedAmo
  }
  return {calls,ledger,shared:context.shared,
   webhook:request=>context.webhook.fetch(request,{supabaseAdmin:db}),
-  checkout:input=>context.checkout.fetch(new Request('https://example.test',{method:'POST',body:JSON.stringify({organizationId:'org',action:'checkout',plan:'empresa',seats:2,...input})}),{supabase:db,supabaseAdmin:db,userClaims:{id:'owner',email:'owner@example.test'}}),
+  checkout:input=>context.checkout.fetch(new Request('https://example.test',{method:'POST',body:JSON.stringify({organizationId:'org',action:'checkout',plan:'empresa',seats:2,payerEmail:'owner@example.test',...input})}),{supabase:db,supabaseAdmin:db,userClaims:{id:'owner',email:'owner@example.test'}}),
  };
 }
 function signed({type='subscription_authorized_payment',id='9',bodyId=id,bad=false}={}){
@@ -62,6 +62,7 @@ test('checkout uses the server-calculated contract and returns Mercado Pago auth
  assert.equal((await response.json()).url,contract.checkout_url);
  const creation=app.calls.find(call=>call.url==='https://api.mercadopago.com/preapproval');
  assert.equal(creation.body.external_reference,contract.id);
+ assert.equal(creation.body.payer_email,'owner@example.test');
  assert.equal(creation.body.auto_recurring.transaction_amount,contract.monthly_amount);
  assert.equal(creation.body.auto_recurring.currency_id,'MXN');
 });
@@ -78,6 +79,19 @@ test('disabled checkout feature flag prevents reservation and provider calls',as
  assert.equal(response.status,503);
  assert.equal(app.calls.some(call=>call.rpc==='reserve_billing_checkout'),false);
  assert.equal(app.calls.some(call=>call.url?.startsWith('https://api.mercadopago.com')),false);
+});
+test('production credentials are required before reserving a checkout',async()=>{
+ const app=setup({env:{MERCADOPAGO_CREDENTIALS_MODE:'test'},reservationCreated:true});
+ const response=await app.checkout();
+ assert.equal(response.status,503);
+ assert.equal(app.calls.some(call=>call.rpc==='reserve_billing_checkout'),false);
+ assert.equal(app.calls.some(call=>call.url==='https://api.mercadopago.com/preapproval'),false);
+});
+test('payer email must be supplied before reserving a checkout',async()=>{
+ const app=setup({reservationCreated:true});
+ const response=await app.checkout({payerEmail:''});
+ assert.equal(response.status,400);
+ assert.equal(app.calls.some(call=>call.rpc==='reserve_billing_checkout'),false);
 });
 test('disabled checkout feature flag prevents manual reconciliation',async()=>{
  const app=setup({env:{MERCADOPAGO_CHECKOUT_ENABLED:'false'}});

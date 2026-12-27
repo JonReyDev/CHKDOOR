@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase, type ClockEntry, type WorkerRecordRequest } from '@/lib/supabase';
 import { allRows } from '@/lib/query';
+import { movementLabels } from '@/lib/movement-labels';
 
 type Org = { id: string; name: string; time_zone: string };
-const movementLabels: Record<ClockEntry['type'], string> = {
-  in: 'Entrada', out: 'Salida', break_start: 'Inicio de pausa', break_end: 'Fin de pausa',
-};
 
 // Solicitudes de aclaración/corrección de la persona trabajadora (DOF
 // 16/12/2026, Disposición Sexta). Aprobar una corrección anexa un registro

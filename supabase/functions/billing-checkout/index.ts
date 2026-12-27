@@ -8,6 +8,9 @@ export default {
     try { input = await request.json(); } catch { return Response.json({ error: 'Solicitud inválida.' }, { status: 400 }); }
     const { organizationId, action, seats } = input ?? {};
     if (typeof organizationId !== 'string' || !['checkout', 'refresh', 'cancel'].includes(action)) return Response.json({ error: 'Solicitud inválida.' }, { status: 400 });
+    if (action === 'checkout' && (typeof input.payerEmail !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.payerEmail.trim()))) {
+      return Response.json({ error: 'Escribe el correo asociado a tu cuenta de Mercado Pago.' }, { status: 400 });
+    }
     const { data: member, error: memberError } = await ctx.supabase.from('organization_members').select('role').eq('organization_id', organizationId).eq('user_id', ctx.userClaims!.id).maybeSingle();
     if (memberError) return Response.json({ error: 'No se pudo verificar el acceso.' }, { status: 503 });
     if (member?.role !== 'owner') return Response.json({ error: 'Solo el propietario puede administrar los cobros.' }, { status: 403 });
@@ -24,9 +27,9 @@ export default {
         const origin = new URL(requiredEnv('BILLING_APP_URL'));
         if (origin.protocol !== 'https:' || origin.pathname !== '/' || origin.username || origin.password || origin.search || origin.hash) throw new Error('BILLING_APP_URL debe ser el origen HTTPS del sitio.');
         if (!Number.isInteger(seats) || seats < 1 || seats > 100000) return Response.json({ error: 'Selecciona una cantidad válida de colaboradores.' }, { status: 400 });
-        // Antes de reservar: en modo prueba el pagador debe ser el
-        // comprador de prueba, no el correo real del propietario.
-        const payerEmail = payerEmailForCheckout(ctx.userClaims!.email);
+        // Mercado Pago requiere que payer_email corresponda a una cuenta
+        // activa del mismo entorno que la cuenta cobradora.
+        const payerEmail = payerEmailForCheckout(input.payerEmail);
         // Si un intento anterior quedó en 'creating' sin crearse en
         // Mercado Pago, concílialo y libéralo para poder reintentar.
         const { data: openContracts } = await ctx.supabaseAdmin.from('billing_subscriptions').select('*').eq('organization_id', organizationId).eq('payment_method', 'mercadopago').order('created_at', { ascending: false }).limit(1);

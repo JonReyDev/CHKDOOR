@@ -2,26 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-// 19 dic 2026: contratar en modo prueba dio 400 y la reserva quedó
-// atorada en 'creating' escondiendo el botón. Causa: payer_email era
-// el correo real del propietario con token TEST- (Mercado Pago exige
-// pagador de prueba) y el error de MP se descartaba sin registrarse.
+// La cuenta cobradora y payer_email deben pertenecer al mismo entorno.
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const shared = read('supabase/functions/_shared/billing.ts');
 const checkout = read('supabase/functions/billing-checkout/index.ts');
 const panel = read('src/components/BillingPanel.tsx');
 
-test('test mode payer is the test buyer, production payer stays the owner', () => {
-  assert.match(shared, /if \(!accessToken\.startsWith\('TEST-'\)\) \{/);
-  assert.match(shared, /return ownerEmail\.trim\(\);/);
-  assert.match(shared, /MERCADOPAGO_TEST_PAYER_EMAIL/);
-  assert.match(shared, /Falta configurar MERCADOPAGO_TEST_PAYER_EMAIL en Supabase con el correo de tu comprador de prueba/);
-  // El checkout resuelve el pagador antes de reservar y lo usa en la
-  // preapproval; ya no manda el correo del propietario directo.
-  assert.match(checkout, /const payerEmail = payerEmailForCheckout\(ctx\.userClaims!\.email\);/);
+test('production checkout requires an explicit Mercado Pago payer account email', () => {
+  assert.match(shared, /credentialsMode !== 'production'/);
+  assert.match(shared, /Escribe el correo asociado a tu cuenta de Mercado Pago/);
+  assert.match(shared, /MERCADOPAGO_CREDENTIALS_MODE/);
+  assert.match(checkout, /const payerEmail = payerEmailForCheckout\(input\.payerEmail\);/);
   assert.match(checkout, /payer_email: payerEmail,/);
   assert.doesNotMatch(checkout, /payer_email: ctx\.userClaims!\.email/);
   assert.ok(checkout.indexOf('payerEmailForCheckout') < checkout.indexOf("rpc('reserve_billing_checkout'"));
+  assert.match(panel, /Correo de tu cuenta de Mercado Pago/);
+  assert.match(panel, /Puede ser distinto al correo de acceso a CHKDor/);
 });
 
 test('Mercado Pago error body is logged and surfaced, not just the status', () => {
@@ -31,9 +27,8 @@ test('Mercado Pago error body is logged and surfaced, not just the status', () =
   assert.doesNotMatch(shared, /Mercado Pago respondió \$\{response\.status\}/);
   // El frontend recibe el mensaje con detalle y estado 502.
   assert.match(checkout, /error instanceof MercadoPagoError \? 502 : 503/);
-  // La falta del correo de prueba sí se muestra al propietario; el
-  // resto de la configuración sigue oculta tras el mensaje genérico.
-  assert.match(checkout, /!message\.startsWith\('Falta configurar MERCADOPAGO_TEST_PAYER_EMAIL'\)/);
+  // El modo productivo se fija explícitamente, sin inferirlo del prefijo.
+  assert.match(shared, /credentialsMode !== 'production'/);
 });
 
 test('a rejected creation frees the reservation instead of sticking in creating', () => {

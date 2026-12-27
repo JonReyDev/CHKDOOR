@@ -42,23 +42,16 @@ export async function mp<T>(path: string, method = 'GET', body?: unknown): Promi
   }
   return await response.json() as T;
 }
-export function resolvePayerEmail(ownerEmail: string | undefined, accessToken: string, testPayerEmail: string | undefined): string {
-  // En modo prueba (token TEST-) Mercado Pago exige que el pagador sea
-  // un usuario de prueba; con el correo real del propietario la
-  // creación de la suscripción se rechaza con 400. La variable solo
-  // aplica con token TEST-: en producción (APP_USR-) el pagador sigue
-  // siendo el propietario aunque la variable siga configurada.
-  if (!accessToken.startsWith('TEST-')) {
-    if (!ownerEmail?.trim()) throw new Error('No se pudo identificar el correo del propietario.');
-    return ownerEmail.trim();
+export function resolvePayerEmail(payerEmail: string | undefined, credentialsMode: string | undefined): string {
+  if (credentialsMode !== 'production') throw new Error('Mercado Pago no está configurado con credenciales productivas.');
+  const email = payerEmail?.trim();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error('Escribe el correo asociado a tu cuenta de Mercado Pago.');
   }
-  const testEmail = testPayerEmail?.trim();
-  if (!testEmail) throw new Error('Falta configurar MERCADOPAGO_TEST_PAYER_EMAIL en Supabase con el correo de tu comprador de prueba de Mercado Pago para poder probar el cobro.');
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(testEmail)) throw new Error('MERCADOPAGO_TEST_PAYER_EMAIL no es un correo válido. Pon el correo de tu comprador de prueba de Mercado Pago.');
-  return testEmail;
+  return email;
 }
-export function payerEmailForCheckout(ownerEmail: string | undefined): string {
-  return resolvePayerEmail(ownerEmail, requiredEnv('MERCADOPAGO_ACCESS_TOKEN'), Deno.env.get('MERCADOPAGO_TEST_PAYER_EMAIL'));
+export function payerEmailForCheckout(payerEmail: string | undefined): string {
+  return resolvePayerEmail(payerEmail, Deno.env.get('MERCADOPAGO_CREDENTIALS_MODE'));
 }
 export async function failCreatingReservation(db: SupabaseClient, contractId: string) {
   // Libera una reserva que nunca llegó a crearse en Mercado Pago para

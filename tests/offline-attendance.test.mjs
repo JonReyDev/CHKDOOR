@@ -19,10 +19,11 @@ test('offline attendance queue is partitioned by authenticated user', () => {
   assert.match(view, /listOfflineAttendance\(userId\)/);
 });
 
-test('attendance navigation gives irregular records a distinct route', () => {
-  const source = read('../src/App.tsx');
-  assert.match(source, /\{ id: "irregular", label: "Registros irregulares"/);
-  assert.match(source, /irregularOnly=\{active === "irregular"\}/);
+test('attendance view filters irregular records without a separate route', () => {
+  const source = read('../src/views/RecordsView.tsx');
+  assert.match(source, /const \[irregularOnly,setIrregularOnly\]=useState\(false\)/);
+  assert.match(source, /Solo registros irregulares/);
+  assert.match(source, /!irregularOnly\|\|irregularIds\.has/);
 });
 
 test('launch readiness does not advertise unimplemented renewal reminders', () => {

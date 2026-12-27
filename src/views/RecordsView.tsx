@@ -5,10 +5,10 @@ import {allRows} from '@/lib/query';
 import {calculateJourneys,dateAt,offsetDate, type Punch} from '@/lib/jornada';
 import {zonedDateTime} from '@/lib/utils';
 import {claimLegacyOfflineAttendance,listOfflineAttendance,queueOfflineAttendance,removeOfflineAttendance,type OfflineAttendanceEntry} from '@/lib/offline-attendance';
+import { movementLabels } from '@/lib/movement-labels';
 import JourneyHistory from './JourneyHistory';
 import WorkerRecordRequestsPanel from './WorkerRecordRequestsPanel';
 import { Check, X } from 'lucide-react';
-const movementLabels:Record<Punch['type'],string>={in:'Entrada',out:'Salida',break_start:'Inicio de pausa',break_end:'Fin de pausa'};
 type Org={id:string;name:string;time_zone:string};
 export default function RecordsView({organizations,selectedCompany,userId}:{organizations:Org[];selectedCompany:string;userId:string}){
  const [irregularOnly,setIrregularOnly]=useState(false);

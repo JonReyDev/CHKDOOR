@@ -108,7 +108,7 @@ function App() {
       setOrganizationsLoading(false);
     });
     return () => { cancelled = true; };
-  }, [sessionUserId, organizationsRevision]);
+  }, [sessionUserId, organizationsRevision, support]);
 
   useEffect(() => {
     if (!sessionUserId) { setPlatformAccess(null); return; }
