@@ -5,7 +5,7 @@ const json = (body: unknown, status = 200) => Response.json(body, { status });
 const normalizePhone = normalizePhoneNumber;
 
 export function buildAttendanceTemplate(
-  action: "welcome" | "incident", employee: { name: string; phone: string }, timeZone: string,
+  action: "welcome" | "incident" | "check_in_reminder", employee: { name: string; phone: string }, timeZone: string,
   incident: { incident_type: string; scheduled_at: string } | null = null,
 ) {
     const token = Deno.env.get("WHATSAPP_ACCESS_TOKEN")?.trim();
@@ -32,6 +32,12 @@ export function buildAttendanceTemplate(
     };
     const parameters = action === "welcome"
       ? [{ type: "text", text: employee.name }]
+      : action === "check_in_reminder"
+        ? [
+            { type: "text", text: employee.name },
+            { type: "text", text: "Entrada omitida" },
+            { type: "text", text: new Date(incident!.scheduled_at).toLocaleString("es-MX", { timeZone, dateStyle: "short", timeStyle: "short" }) },
+          ]
       : [
           { type: "text", text: employee.name },
           { type: "text", text: incidentLabels[incident!.incident_type] ?? "Incidencia de asistencia" },
@@ -79,8 +85,8 @@ export function buildAttendanceTemplate(
 
 export async function sendAttendanceMessage(
   ctx: { supabase: SupabaseClient; supabaseAdmin: SupabaseClient },
-  input: { organizationId: string; employeeId?: unknown; incidentId?: unknown },
-  action: "welcome" | "incident",
+  input: { organizationId: string; employeeId?: unknown; incidentId?: unknown; scheduledAt?: string },
+  action: "welcome" | "incident" | "check_in_reminder",
 ): Promise<Response> {
     if (action === "incident") {
       const { data: access, error: accessError } = await ctx.supabaseAdmin.rpc("billing_entitlement", { target_org: input.organizationId });
@@ -93,11 +99,15 @@ export async function sendAttendanceMessage(
 
     let employee: { id: string; name: string; phone: string; active: boolean; whatsapp_opt_in_at?: string | null } | null = null;
     let incident: { incident_type: string; incident_date: string; scheduled_at: string; status: string } | null = null;
-    if (action === "welcome") {
+    if (action === "welcome" || action === "check_in_reminder") {
         const { data, error } = await ctx.supabase.from("employees")
           .select("id, name, phone, active, whatsapp_opt_in_at, whatsapp_opt_in_source").eq("id", input.employeeId).eq("organization_id", input.organizationId).single();
       if (error || !data) return json({ error: "No se encontró el empleado en esta empresa." }, 404);
       employee = data;
+      if (action === "check_in_reminder") {
+        if (!input.scheduledAt || !Number.isFinite(Date.parse(input.scheduledAt))) return json({ error: "No se encontró el horario de entrada." }, 400);
+        incident = { incident_type: "", incident_date: "", scheduled_at: input.scheduledAt, status: "open" };
+      }
     } else {
       const { data, error } = await ctx.supabase.from("attendance_incidents")
         .select("incident_type, incident_date, scheduled_at, status, employee:employees(id,name,phone,active,whatsapp_opt_in_at,whatsapp_opt_in_source)")

@@ -48,6 +48,32 @@ export default {
         if (error) failures.push(job.organization_id);
       }));
     }
-    return Response.json({ processed, sent, failedNotifications, failedOrganizations: [...new Set(failures)] }, { status: failures.length ? 503 : 200 });
+    const { data: reminders, error: reminderClaimError } = await db.rpc('claim_check_in_reminders', { batch_size: 50 });
+    if (reminderClaimError) return Response.json({ processed, sent, failedNotifications, error: 'No se pudieron reclamar los recordatorios de entrada.' }, { status: 503 });
+    let remindersSent = 0;
+    let failedReminders = 0;
+    const reminderQueue = (reminders ?? []) as Array<{ id: number; organization_id: string; employee_id: string; scheduled_at: string }>;
+    for (let start = 0; start < reminderQueue.length; start += 4) {
+      await Promise.all(reminderQueue.slice(start, start + 4).map(async (job) => {
+        let state = 'failed'; let messageId: string | null = null;
+        try {
+          const response = await sendAttendanceMessage(
+            { supabase: db, supabaseAdmin: db },
+            { organizationId: job.organization_id, employeeId: job.employee_id, scheduledAt: job.scheduled_at },
+            'check_in_reminder',
+          );
+          const result = await response.json();
+          if (response.ok && result.sent === true && typeof result.messageId === 'string') { state = 'sent'; messageId = result.messageId; remindersSent++; }
+        } catch { /* A timeout may mean Meta accepted the request; do not resend. */ }
+        if (state === 'failed') failedReminders++;
+        const { error } = await db.from('check_in_reminder_jobs').update({
+          state,
+          message_id: messageId,
+          error: state === 'failed' ? 'No se confirmó el envío. Revisa el estado antes de reintentar manualmente.' : null,
+        }).eq('id', job.id).eq('state', 'sending');
+        if (error) failures.push(job.organization_id);
+      }));
+    }
+    return Response.json({ processed, sent, failedNotifications, remindersSent, failedReminders, failedOrganizations: [...new Set(failures)] }, { status: failures.length ? 503 : 200 });
   }),
 };
