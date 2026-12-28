@@ -41,6 +41,9 @@ begin
  if not public.is_platform_admin() then raise exception 'TEST FAILED: root not recognized'; end if;
  result:=public.platform_companies();
  if (result->>'total')::integer<>2 then raise exception 'TEST FAILED: root cannot see all companies'; end if;
+ if (result->'summary'->>'trialing')::integer<>2 then raise exception 'TEST FAILED: active trials missing from platform summary'; end if;
+ if result->'companies'->0->'trial'->>'starts_at' is null or result->'companies'->0->'trial'->>'ends_at' is null then raise exception 'TEST FAILED: trial dates missing from company overview'; end if;
+ if result->'companies'->0->'latest_subscription' is distinct from 'null'::jsonb then raise exception 'TEST FAILED: new company unexpectedly has a subscription'; end if;
  if (select count(*) from public.organizations)<>0 then raise exception 'TEST FAILED: platform role widened ordinary tenant access'; end if;
  perform public.platform_manage_company(org_a,'grant_access','Pilot approved for testing','empresa',2,now()+interval '7 days');
  result:=public.platform_company_detail(org_a);
