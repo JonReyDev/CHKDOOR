@@ -592,7 +592,8 @@
 /* Tarjeta azul del hero con reloj análogo vivo */
 .reference-landing .hero-art { display:grid; place-items:center; margin:0; padding:0; background:none; }
 .hero-clock-showcase { position:relative; width:min(100%,640px); padding:clamp(20px,3vw,34px); border-radius:28px; background:linear-gradient(150deg,#1c5482,#16406a 70%); color:#f5f7f6; box-shadow:0 28px 60px #090a0c33; font-family:Inter,Arial,sans-serif; }
-.hero-floating-entry { position:absolute; z-index:2; top:-16px; left:-32px; display:flex; align-items:center; gap:10px; min-width:210px; padding:11px 13px; border:1px solid #dbe3e5; border-radius:14px; background:#fff; color:#090a0c; box-shadow:0 14px 32px #090a0c2b; }
+.hero-floating-entry { position:absolute; z-index:2; top:-16px; left:-32px; display:flex; align-items:center; gap:10px; min-width:210px; padding:11px 13px; border:1px solid #dbe3e5; border-radius:14px; background:#fff; color:#090a0c; box-shadow:0 14px 32px #090a0c2b; animation:hero-entry-float 2.8s ease-in-out infinite; }
+@keyframes hero-entry-float { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-9px); } }
 .hero-floating-entry-check { display:grid; flex:0 0 28px; width:28px; height:28px; place-items:center; border-radius:50%; background:#eaf5ef; color:#1e7a4c; }
 .hero-floating-entry-copy { display:flex; min-width:0; flex:1; flex-direction:column; line-height:1.35; }
 .hero-floating-entry-copy strong { font-size:11px; }
@@ -634,6 +635,7 @@
   .reference-landing .hero-proof { gap:8px 12px; }
   .cd-pricing-calculator { grid-template-columns:minmax(0,1fr) auto; }
 }
+@media(prefers-reduced-motion:reduce) { .hero-floating-entry { animation:none; } }
 
 /* Simulador WhatsApp (landing) */
 .chkdor-landing .cd-chat-logo{width:38px;height:38px;border-radius:50%;object-fit:cover;background:#fff}

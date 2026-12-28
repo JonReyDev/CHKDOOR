@@ -20,24 +20,32 @@ test('reports define company columns from the organization record', () => {
 });
 
 test('daily detail CSV starts with company columns', () => {
-  assert.match(reports, /\[\.\.\.companyColumns, 'Colaborador','Entrada y salida','Horas','Descanso','Observaciones'\]/);
-  assert.match(reports, /\[\.\.\.companyValues, employee, interval, hours, rest,/);
+  assert.match(reports, /\[\.\.\.companyColumns, 'Departamento','Colaborador','Entrada y salida','Horas','Descanso','Observaciones'\]/);
+  assert.match(reports, /\[\.\.\.companyValues, departmentByEmployee\.get\(journey\.employeeId\) \?\? 'Sin departamento', employee,/);
 });
 
 test('jornadas detalle CSV starts with company columns', () => {
-  assert.match(reports, /\[\.\.\.companyColumns,'Fecha','Empleado','CURP','Entrada','Salida'/);
+  assert.match(reports, /\[\.\.\.companyColumns,'Fecha','Departamento','Empleado','CURP','Entrada','Salida'/);
   assert.match(reports, /\.\.\.visible\.map\(\(j\) => \[\.\.\.companyValues,j\.date,/);
 });
 
 test('jornadas resumen CSV starts with company columns, TOTAL row included', () => {
-  assert.match(reports, /\[\.\.\.companyColumns, 'Periodo', 'Desde', 'Hasta', 'Empleado', 'CURP'/);
+  assert.match(reports, /\[\.\.\.companyColumns, 'Periodo', 'Desde', 'Hasta', 'Departamento', 'Empleado', 'CURP'/);
   assert.match(reports, /reportEmployees\.map\(\(employee\) => \[\.\.\.companyValues, periodLabel,/);
-  assert.match(reports, /\[\.\.\.companyValues, periodLabel, startDate, endDate, 'TOTAL', '',/);
+  assert.match(reports, /\[\.\.\.companyValues, periodLabel, startDate, endDate, department === 'all' \? 'Todos los departamentos' : department, 'TOTAL', '',/);
 });
 
 test('incidencias prenomina CSV starts with company columns', () => {
-  assert.match(reports, /\[\.\.\.companyColumns, 'Fecha', 'Empleado', 'CURP', 'Mnemónico'/);
+  assert.match(reports, /\[\.\.\.companyColumns, 'Fecha', 'Departamento', 'Empleado', 'CURP', 'Mnemónico'/);
   assert.match(reports, /payrollIncidents\.map\(\(\{ incident, catalog \}\) => \[\s*\.\.\.companyValues,/);
+});
+
+test('report filters apply employee, department, and selected date range', () => {
+  assert.match(reports, /<select aria-label="Empleado"/);
+  assert.match(reports, /<select aria-label="Departamento"/);
+  assert.match(reports, /const employeeMatchesFilters = \(id: string\)/);
+  assert.match(reports, /j\.date >= startDate && j\.date <= endDate && employeeMatchesFilters\(j\.employeeId\)/);
+  assert.match(reports, /Resumen por departamento/);
 });
 
 test('formal register keeps its own company header and blockers', () => {

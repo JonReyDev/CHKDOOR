@@ -43,6 +43,26 @@ export type EmployeePeriodHours = {
   incomplete: number;
 };
 
+export type DepartmentPeriodHours = Omit<EmployeePeriodHours, 'employeeId'> & { department: string; employees: number };
+
+export function summarizeByDepartment(employees: EmployeePeriodHours[], departmentByEmployee: ReadonlyMap<string, string>): DepartmentPeriodHours[] {
+  const totals = new Map<string, DepartmentPeriodHours>();
+  for (const employee of employees) {
+    const department = departmentByEmployee.get(employee.employeeId)?.trim() || 'Sin departamento';
+    const total = totals.get(department) ?? { department, employees: 0, worked: 0, ordinary: 0, overtime: 0, double: 0, triple: 0, shifts: 0, incomplete: 0 };
+    total.employees += 1;
+    total.worked += employee.worked;
+    total.ordinary += employee.ordinary;
+    total.overtime += employee.overtime;
+    total.double += employee.double;
+    total.triple += employee.triple;
+    total.shifts += employee.shifts;
+    total.incomplete += employee.incomplete;
+    totals.set(department, total);
+  }
+  return [...totals.values()].sort((a, b) => a.department.localeCompare(b.department, 'es-MX'));
+}
+
 export function summarizeJourneysByEmployee(journeys: JourneyHours[], startDate: string, endDate: string): EmployeePeriodHours[] {
   const totals = new Map<string, EmployeePeriodHours>();
   for (const journey of journeys) {

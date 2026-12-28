@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calculateJourneys } from '../src/lib/jornada.ts';
-import { reportPeriod, summarizeJourneysByEmployee } from '../src/lib/report-period.ts';
+import { reportPeriod, summarizeByDepartment, summarizeJourneysByEmployee } from '../src/lib/report-period.ts';
 
 test('weekly report periods run Monday through Sunday', () => {
   assert.deepEqual(reportPeriod('week', '2026-11-27'), {
@@ -63,6 +63,17 @@ test('employee totals exclude incomplete shifts from worked hours and count them
   ], '2026-11-23', '2026-11-29'), [
     { employeeId: 'a', worked: 15, ordinary: 14, overtime: 1, double: 1, triple: 0, shifts: 2, incomplete: 1 },
     { employeeId: 'b', worked: 7, ordinary: 7, overtime: 0, double: 0, triple: 0, shifts: 1, incomplete: 0 },
+  ]);
+});
+
+test('department totals aggregate employees and keep employees without a department visible', () => {
+  assert.deepEqual(summarizeByDepartment([
+    { employeeId: 'a', worked: 8, ordinary: 8, overtime: 0, double: 0, triple: 0, shifts: 1, incomplete: 0 },
+    { employeeId: 'b', worked: 6, ordinary: 5, overtime: 1, double: 1, triple: 0, shifts: 1, incomplete: 1 },
+    { employeeId: 'c', worked: 4, ordinary: 4, overtime: 0, double: 0, triple: 0, shifts: 1, incomplete: 0 },
+  ], new Map([['a', 'Ventas'], ['b', 'Ventas'], ['c', '']])), [
+    { department: 'Sin departamento', employees: 1, worked: 4, ordinary: 4, overtime: 0, double: 0, triple: 0, shifts: 1, incomplete: 0 },
+    { department: 'Ventas', employees: 2, worked: 14, ordinary: 13, overtime: 1, double: 1, triple: 0, shifts: 2, incomplete: 1 },
   ]);
 });
 
