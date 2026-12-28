@@ -2,6 +2,10 @@ import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import ClockMark from '@/components/ClockMark';
 
+const floatingEntries = [
+  { name: 'María García', time: '8:45 AM', position: '-top-4 -left-8' },
+];
+
 /**
  * Tarjeta azul del hero: reloj análogo vivo (hora de Ciudad de México)
  * como pieza principal, con la hora digital chica y el resumen de la
@@ -18,7 +22,12 @@ export default function HeroClockShowcase() {
     timeZone: 'America/Mexico_City', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
   }).format(now);
 
-  return <div className="hero-clock-showcase" role="img" aria-label={`Reloj análogo en vivo. Hora de Ciudad de México: ${time}. Ejemplo de jornada: última checada de María González, Ventas, entrada confirmada; 18 de 20 presentes hoy; registro exportable en CSV y PDF.`}>
+  return <div className="hero-clock-showcase" role="img" aria-label={`Reloj análogo en vivo. Hora de Ciudad de México: ${time}. Ejemplo de jornada: entrada registrada por ${floatingEntries[0].name} a las ${floatingEntries[0].time}; última checada de María González, Ventas, entrada confirmada; 18 de 20 presentes hoy; registro exportable en CSV y PDF.`}>
+    {floatingEntries.map((entry) => <div key={`${entry.name}-${entry.time}`} className={`hero-floating-entry ${entry.position}`} aria-hidden="true">
+      <span className="hero-floating-entry-check"><Check size={13} /></span>
+      <span className="hero-floating-entry-copy"><strong>{entry.name}</strong><small>Entrada registrada</small></span>
+      <time>{entry.time}</time>
+    </div>)}
     <div className="hero-clock-head" aria-hidden="true">
       <span className="hero-clock-zone">CDMX · TIEMPO REAL</span>
       <span className="hero-clock-live"><i /> CANAL ACTIVO</span>

@@ -591,7 +591,13 @@
 .cd-pricing-footnote { color:#40577c; font-weight:600; }
 /* Tarjeta azul del hero con reloj análogo vivo */
 .reference-landing .hero-art { display:grid; place-items:center; margin:0; padding:0; background:none; }
-.hero-clock-showcase { width:min(100%,640px); padding:clamp(20px,3vw,34px); border-radius:28px; background:linear-gradient(150deg,#1c5482,#16406a 70%); color:#f5f7f6; box-shadow:0 28px 60px #090a0c33; font-family:Inter,Arial,sans-serif; }
+.hero-clock-showcase { position:relative; width:min(100%,640px); padding:clamp(20px,3vw,34px); border-radius:28px; background:linear-gradient(150deg,#1c5482,#16406a 70%); color:#f5f7f6; box-shadow:0 28px 60px #090a0c33; font-family:Inter,Arial,sans-serif; }
+.hero-floating-entry { position:absolute; z-index:2; top:-16px; left:-32px; display:flex; align-items:center; gap:10px; min-width:210px; padding:11px 13px; border:1px solid #dbe3e5; border-radius:14px; background:#fff; color:#090a0c; box-shadow:0 14px 32px #090a0c2b; }
+.hero-floating-entry-check { display:grid; flex:0 0 28px; width:28px; height:28px; place-items:center; border-radius:50%; background:#eaf5ef; color:#1e7a4c; }
+.hero-floating-entry-copy { display:flex; min-width:0; flex:1; flex-direction:column; line-height:1.35; }
+.hero-floating-entry-copy strong { font-size:11px; }
+.hero-floating-entry-copy small { color:#40577c; font-size:9px; }
+.hero-floating-entry time { color:#1c5482; font-size:11px; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .hero-clock-head { display:flex; align-items:center; justify-content:space-between; gap:14px; }
 .hero-clock-zone { color:#f6e917; font:700 10px/1.4 Inter,Arial,sans-serif; letter-spacing:.22em; }
 .hero-clock-live { display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:999px; background:#090a0c; color:#f5f7f6; font:700 9px/1 Inter,Arial,sans-serif; letter-spacing:.16em; }
@@ -616,6 +622,7 @@
 .hero-clock-stats small { color:#cfe3ef; font:10px/1.4 Inter,Arial,sans-serif; }
 @media(max-width:650px) {
   .hero-clock-showcase { max-width:420px; padding:20px; }
+  .hero-floating-entry { top:-14px; left:10px; min-width:0; padding:9px 11px; }
   .hero-clock-main { grid-template-columns:1fr; justify-items:center; text-align:center; }
   .hero-clock-dial { width:min(62vw,230px); }
   .hero-clock-side { align-items:center; width:100%; }
