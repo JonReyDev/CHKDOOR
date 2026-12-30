@@ -213,6 +213,8 @@ export default function LandingView() {
     </div>
   </main>
 
+  <a className="chkdor-chatbot-button" href="https://muse.ai/s/chatbot-chkdor-xjz75x08kxw2sr/0e-TPJtYNxV0tpFgLuWsPZL8cU3UCyhqCVI5zZAP85U" target="_blank" rel="noopener noreferrer" aria-label="Pregúntale a CHKDor (abre en pestaña nueva)"><MessageCircle size={20}/>Pregúntale a CHKDor</a>
+
   <div className="chkdor-landing"><footer className="cd-wrap cd-footer"><a className="cd-brand" href="#inicio">CHKDOR</a><p>Claridad en cada registro.</p><a href="/terms/">Términos<ArrowUpRight size={14}/></a><a href="/data-processing/">Datos para empresas<ArrowUpRight size={14}/></a><a href="/privacy/">Privacidad<ArrowUpRight size={14}/></a><small>© {new Date().getFullYear()} CHKDor</small></footer></div>
 </div>;
 }
